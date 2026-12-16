@@ -1,0 +1,6 @@
+/dist/
+/WTF/
+/SavedVariables/
+*.zip
+Thumbs.db
+.DS_Store

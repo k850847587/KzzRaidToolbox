@@ -1,0 +1,8 @@
+<Bindings>
+    <Binding name="KZZRAIDTRINKETUPPER" header="KZZRAIDTRINKETSWAP" category="BINDING_HEADER_KZZRAIDTRINKETSWAP">
+        KzzRaidToolbox.TrinketSwap:RequestHovered(13)
+    </Binding>
+    <Binding name="KZZRAIDTRINKETLOWER" category="BINDING_HEADER_KZZRAIDTRINKETSWAP">
+        KzzRaidToolbox.TrinketSwap:RequestHovered(14)
+    </Binding>
+</Bindings>

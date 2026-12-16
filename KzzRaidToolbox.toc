@@ -1,0 +1,56 @@
+## Interface: 16001
+## Title: |cffe96373KZZ|r Raid Toolbox
+## Title-zhCN: |cffe96373KZZ|r 打本工具箱
+## Title-zhTW: |cffe96373KZZ|r 打本工具箱
+## Notes: Raid buff whispers, consumables, trinkets, gear procs, totems, target debuffs and DBM timers for WoW: Forever.
+## Notes-zhTW: 團隊增益密語、飾品、藥劑、裝備觸發、圖騰、目標減益與 DBM 計時。
+## Notes-zhCN: 团队 Buff、饰品、爆发、图腾、目标 Debuff、冷却就绪、仇恨、战斗计时与材料药剂清单。
+## Author: KZZ
+## Version: 1.12.57
+## Category-enUS: Toolbox
+## Category-zhCN: 工具箱
+## Category-zhTW: 工具箱
+## SavedVariables: KzzRaidToolboxDB
+## SavedVariablesPerCharacter: KzzRaidToolboxTrinketSwapDB
+## OptionalDeps: KzzToolbox
+## IconTexture: Interface\AddOns\KzzRaidToolbox\Media\KzzIcon
+Locale.lua
+Locale-enUS.lua
+Locale-zhTW.lua
+Core.lua
+Defaults.lua
+Travel.lua
+Movers.lua
+ButtonGlow.lua
+CharacterStats.lua
+PallyPowerSync.lua
+TeamBuffs.lua
+PersonalBuffs.lua
+FrameBuffs.lua
+TrinketRules.lua
+EdgeGlow.lua
+TrinketAuras.lua
+GearRules.lua
+EquipmentMonitor.lua
+UndeadGear.lua
+EnchantProcs.lua
+Trinkets.lua
+TrinketSwap.lua
+TrinketSwapDisplay.lua
+Totems.lua
+TargetDebuffs.lua
+ReagentRules.lua
+Reagents.lua
+PreparationRules.lua
+ConsumableRules.lua
+Consumables.lua
+Preparation.lua
+PreparationAuctionator.lua
+BurstRules.lua
+BurstMonitor.lua
+CooldownAlerts.lua
+ThreatDisplay.lua
+CombatTimer.lua
+DBMEnhancement.lua
+UI.lua
+Minimap.lua

@@ -1,0 +1,354 @@
+local _,K=...
+local L = K.L
+local T={buttons={},tracking={}}
+K.Totems=T
+-- These are the recipient buffs, not the summon/cast spells or Windfury Weapon.
+-- Forever source: wowsims/forever sim/shaman/spell_data_auto_gen.go.
+T.definitions={
+    {key="earth",name=L["大地之力图腾"],shortName=L.TOTEM_SHORT_EARTH,icon="Spell_Nature_EarthBindTotem",ids={8076,8162,8163,10441,25362}},
+    {key="agility",name=L["风之优雅图腾"],shortName=L.TOTEM_SHORT_GRACE,icon="Spell_Nature_InvisibilityTotem",ids={8836,10626,25360}},
+    {key="windfury",name=L["风怒图腾"],shortName=L.TOTEM_SHORT_WINDFURY,icon="Spell_Nature_Windfury",ids={8515,10609,10612}},
+    {key="mana",name=L["法力之泉图腾"],shortName=L.TOTEM_SHORT_MANA,icon="Spell_Nature_ManaRegenTotem",ids={5677,10491,10493,10494}},
+}
+local byKey={};for _,def in ipairs(T.definitions) do byKey[def.key]=def end
+local coordinates={TOPLEFT={0,1},TOP={.5,1},TOPRIGHT={1,1},LEFT={0,.5},CENTER={.5,.5},RIGHT={1,.5},
+    BOTTOMLEFT={0,0},BOTTOM={.5,0},BOTTOMRIGHT={1,0}}
+local layoutTemplate="DisableUntrustedLayoutScriptsTemplate"
+local sides={
+    RIGHT={near="TOPLEFT",far="TOPRIGHT",bottomNear="BOTTOMLEFT",bottomFar="BOTTOMRIGHT",sign=1},
+    LEFT={near="TOPRIGHT",far="TOPLEFT",bottomNear="BOTTOMRIGHT",bottomFar="BOTTOMLEFT",sign=-1},
+}
+local function call(fn,...)
+    if type(fn)~="function" then return end
+    local ok,a,b=pcall(fn,...);if ok then return a,b end
+end
+local function yes(value) return K.Plain(value) and value==true end
+local function showGlow(frame,animation,show)
+    if not frame then return end
+    frame:SetShown(show)
+    if show then
+        if not animation:IsPlaying() then animation:Play() end
+    else
+        animation:Stop()
+    end
+end
+function T:Order()
+    local list,seen={},{}
+    for _,key in ipairs(K.db.totems.order) do
+        if type(key)=="string" and byKey[key] and not seen[key] then list[#list+1]=byKey[key];seen[key]=true end
+    end
+    for _,def in ipairs(self.definitions) do if not seen[def.key] then list[#list+1]=def end end
+    return list
+end
+function T:Selection()
+    local list={}
+    for _,def in ipairs(self:Order()) do if K.db.totems.selected[def.key] then list[#list+1]=def end end
+    return list
+end
+function T:Move(key,step)
+    if not K:CanConfigure() then return end
+    local list=self:Order()
+    for i,def in ipairs(list) do
+        if def.key==key then
+            local to=i+(step<0 and -1 or 1)
+            if list[to] then list[i],list[to]=list[to],list[i] end
+            break
+        end
+    end
+    local order={};for i,def in ipairs(list) do order[i]=def.key end
+    K.db.totems.order=order;self:Apply()
+end
+function T:Growth(missingOnly)
+    local db=K.db.totems
+    if missingOnly==nil then missingOnly=db.missingOnly end
+    local direction=missingOnly and db.missingGrowth or db.growth
+    return direction=="LEFT" and "LEFT" or "RIGHT"
+end
+function T:IconLayout(rows)
+    local db=K.db.totems
+    local size=math.floor(K.Clamp(db.size,16,100)+.5)
+    local gap=K.Clamp(db.spacing,0,30)
+    local width,height,positions=K.Movers:IconLayout(rows,size,gap,self:Growth())
+    return width,height,positions,size,gap
+end
+function T:ScanScope()
+    self.eligible=false
+    local inside,kind=call(IsInInstance)
+    if not yes(inside) or not K.Plain(kind) or (kind~="party" and kind~="raid") or not yes(call(IsInGroup)) then return end
+    local raid=yes(call(IsInRaid))
+    local count=math.floor(K.Clamp(call(GetNumGroupMembers),0,40))
+    local function shaman(unit)
+        local _,class=call(UnitClass,unit)
+        return K.Plain(class) and class=="SHAMAN"
+    end
+    if raid then
+        for i=1,count do if shaman("raid"..i) then self.eligible=true;break end end
+    else
+        if shaman("player") then self.eligible=true end
+        for i=1,math.min(4,math.max(0,count-1)) do if shaman("party"..i) then self.eligible=true;break end end
+    end
+end
+function T:Create()
+    if self.frame then return end
+    local frame=CreateFrame("Frame","KzzRaidToolboxTotems",UIParent);self.frame=frame
+    frame:SetFrameStrata("MEDIUM");frame:Hide()
+    self.drag=K.Movers:Create(frame,self,function() return K.db.totems end,L["图腾监控"],"KzzRaidToolboxTotemsMover",
+        function() return not self.inCombat and not InCombatLockdown() end)
+end
+function T:LabelSize(size)
+    return math.floor(K.Clamp(size*.36,7,16)+.5)
+end
+function T:Button(def)
+    local b=self.buttons[def.key]
+    if b then return b end
+    local clip=CreateFrame("Frame",nil,self.frame,layoutTemplate)
+    clip:EnableMouse(false);clip:SetClipsChildren(true)
+    b=CreateFrame("Button",nil,clip,layoutTemplate);b:EnableMouse(true);b:Hide();b.key=def.key
+    b.clip=clip
+    b.icon=b:CreateTexture(nil,"ARTWORK");b.icon:SetAllPoints(b)
+    b.icon:SetTexture("Interface\\Icons\\"..def.icon);b.icon:SetTexCoord(.075,.925,.075,.925);b.icon:SetDesaturated(true)
+    -- The clip keeps the halo in its own cell, where the native aura covers it on gain.
+    b.glow,b.animation=K.ButtonGlow:CreateNative(b)
+    b.glow:Hide()
+    b.preview=CreateFrame("Frame",nil,b);b.preview:SetAllPoints(b);b.preview:SetFrameLevel(b:GetFrameLevel()+24)
+    local background=b.preview:CreateTexture(nil,"BACKGROUND");background:SetAllPoints(b.preview);background:SetColorTexture(0,0,0,1)
+    b.preview.icon=b.preview:CreateTexture(nil,"ARTWORK");b.preview.icon:SetAllPoints(b.preview)
+    b.preview.icon:SetTexture("Interface\\Icons\\"..def.icon);b.preview.icon:SetTexCoord(.075,.925,.075,.925);b.preview:Hide()
+    if def.shortName then
+        local labelLayer=CreateFrame("Frame",nil,b)
+        labelLayer:SetAllPoints(b);labelLayer:EnableMouse(false)
+        labelLayer:SetFrameLevel(b:GetFrameLevel()+26)
+        b.label=labelLayer:CreateFontString(nil,"OVERLAY","GameFontNormal")
+        b.label:SetPoint("BOTTOM",labelLayer,"BOTTOM",0,1)
+        b.label:SetTextColor(.98,.98,.98);b.label:SetText(def.shortName)
+    end
+    b:SetScript("OnEnter",function(owner)
+        GameTooltip:SetOwner(owner,"ANCHOR_RIGHT");GameTooltip:AddLine(def.name,1,1,1);GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave",function() GameTooltip:Hide() end)
+    self.buttons[def.key]=b;return b
+end
+local function createAuraContainer(parent,compact)
+    local template="CustomAuraContainerTemplate"
+    if compact then template=template..", "..layoutTemplate end
+    local container=CreateFrame("AuraContainer",nil,parent,template)
+    container:EnableMouse(false)
+    container:SetEnabled(false)
+    if container.SetAuraProcessingPolicy and CustomAuraContainerAuraProcessingPolicy then
+        container:SetAuraProcessingPolicy(CustomAuraContainerAuraProcessingPolicy.None)
+    end
+    container:SetUnit("player")
+    return container
+end
+local function auraCandidates(def)
+    local ids={}
+    for _,id in ipairs(def.ids) do ids[id]=true end
+    return {includeSpellIDs=ids}
+end
+function T:Track(container,active)
+    if (self.tracking[container]==true)==active then return true end
+    local ok,err=pcall(container.SetEnabled,container,active)
+    -- A failed enable can leave a partial registration for Hide to release.
+    if ok or active then self.tracking[container]=active or nil end
+    if not ok then self.nativeError=K.Text(err) end
+    return ok
+end
+function T:TrackAuras(active)
+    local ready=true
+    if self.container and not self:Track(self.container,active and not self.missingOnly) then ready=false end
+    for _,b in pairs(self.buttons) do
+        if b.presence and not self:Track(b.presence,active and self.missingOnly and b.selected) then ready=false end
+    end
+    return ready
+end
+function T:Prepare(def,b)
+    local container=self.container
+    if container and self.nativeSlots[def.key]~=nil then return true end
+    local ok,err=pcall(function()
+        if not container then
+            container=createAuraContainer(self.frame,false)
+            container:SetAllPoints(self.frame);container:SetFrameLevel(self.frame:GetFrameLevel()+16)
+            self.container,self.nativeSlots=container,{}
+        end
+        container:AddAuraSlot(def.key,"HELPFUL",{candidateFilters=auraCandidates(def),initializeFrame=function(aura)
+            -- The client owns these regions after the initializer returns.
+            aura:SetAllPoints(b);aura:EnableMouse(false);aura:SetFrameLevel(container:GetFrameLevel()+1)
+            local background=aura:CreateTexture(nil,"BACKGROUND")
+            background:SetAllPoints(aura);background:SetColorTexture(0,0,0,1)
+            local texture=aura:CreateTexture(nil,"ARTWORK")
+            texture:SetAllPoints(aura)
+            texture:SetTexture("Interface\\Icons\\"..def.icon)
+            texture:SetTexCoord(.075,.925,.075,.925)
+        end})
+        self.nativeSlots[def.key]=true
+    end)
+    if not ok then self.nativeError=K.Text(err) end
+    return ok
+end
+function T:PlaceMissing(def,b,previous,side,size,step)
+    local presence=b.presence
+    local width,height=step+1,size+1
+    -- An empty native group is 1x1. A match expands it back to the previous
+    -- anchor and closes this icon's clip vertically. No Lua aura reads.
+    if not presence then
+        presence=createAuraContainer(self.frame,true)
+        presence:SetSize(1,1)
+        presence:SetPoint(side.far,previous,side.near,side.sign*width,0)
+        presence:AddAuraGroup("present","HELPFUL",{
+            candidateFilters=auraCandidates(def),maxFrameCount=1,
+            layout={elementWidth=width,elementHeight=height},
+            initializeFrame=function(slot) slot:EnableMouse(false) end,
+        })
+        b.presence=presence
+    else
+        if b.presenceWidth~=width or b.presenceHeight~=height then
+            presence:SetAuraGroupLayout("present",{elementWidth=width,elementHeight=height})
+        end
+        presence:ClearAllPoints()
+        presence:SetPoint(side.far,previous,side.near,side.sign*width,0)
+    end
+    b.presenceWidth,b.presenceHeight=width,height
+    b.clip:SetPoint(side.near,presence,side.bottomFar,-side.sign*width,1)
+    b.clip:SetPoint(side.bottomFar,previous,side.near,side.sign*size,-size)
+    return presence
+end
+function T:Anchor()
+    if self.moving then return end
+    local db=K.db.totems;local old=coordinates[db.point] or coordinates.CENTER
+    local point=(old[2]==0 and "BOTTOM" or old[2]==1 and "TOP" or "")..(self:Growth()=="LEFT" and "RIGHT" or "LEFT")
+    if point~=db.point then
+        local new=coordinates[point]
+        db.x=K.Number(db.x,0)+(new[1]-old[1])*self.frame:GetWidth()
+        db.y=K.Number(db.y,0)+(new[2]-old[2])*self.frame:GetHeight();db.point=point
+    end
+    self.drag:Position()
+end
+local function placeFixed(clip,frame,x,size)
+    clip:SetPoint("TOPLEFT",frame,"TOPLEFT",x,0)
+    clip:SetPoint("BOTTOMRIGHT",frame,"TOPLEFT",x+size,-size)
+end
+function T:Layout()
+    self:Create();self.list=self:Selection()
+    local width,height,positions,size,gap=self:IconLayout(self.list)
+    local frame=self.frame
+    self.missingOnly=K.db.totems.missingOnly==true
+    local side=sides[self:Growth()]
+    if self.layoutReady then self:Anchor() end
+    frame:SetSize(width,height);self.layoutReady=true;self:Anchor()
+    self.ready=true;self.nativeError=nil
+    if #self.list>0 and not self.container and not InCombatLockdown() and C_AddOns and C_AddOns.LoadAddOn then
+        pcall(C_AddOns.LoadAddOn,"Blizzard_AuraContainer")
+    end
+
+    local previous=frame
+    for _,b in pairs(self.buttons) do b.selected=false end
+    for _,def in ipairs(self.list) do
+        local b=self:Button(def);b.selected=true
+        b:SetSize(size,size);b:ClearAllPoints();b:SetPoint(side.bottomNear,b.clip,side.bottomNear)
+        b.clip:ClearAllPoints()
+        b.glow:SetScale(size/K.EdgeGlow.canvasSize)
+        if b.label then b.label:SetFont(GameFontNormal:GetFont(),self:LabelSize(size),"OUTLINE") end
+        b:EnableMouse(not self.missingOnly)
+        if self.missingOnly then
+            if self.ready then
+                local ok,result=pcall(self.PlaceMissing,self,def,b,previous,side,size,size+gap)
+                if ok then previous=result else self.ready=false;self.nativeError=K.Text(result) end
+            end
+        else
+            placeFixed(b.clip,frame,positions[def.key].x,size)
+            if not self:Prepare(def,b) then self.ready=false end
+        end
+        b:Show()
+    end
+    if self.missingOnly and not self.ready then
+        -- Keep manual positioning available even if the native template could not load.
+        for _,def in ipairs(self.list) do
+            local clip=self.buttons[def.key].clip
+            clip:ClearAllPoints()
+            placeFixed(clip,frame,positions[def.key].x,size)
+        end
+    end
+    for _,b in pairs(self.buttons) do
+        if not b.selected then
+            showGlow(b.glow,b.animation,false)
+            b:Hide()
+        end
+    end
+    if not self.container then return end
+    for key,enabled in pairs(self.nativeSlots) do
+        local show=self.ready and not self.missingOnly and self.buttons[key].selected
+        if show~=enabled then
+            local ok,err=pcall(self.container.SetAuraSlotEnabled,self.container,key,show)
+            if not ok then
+                self.ready=false;self.nativeError=K.Text(err)
+                break
+            end
+            self.nativeSlots[key]=show
+        end
+    end
+end
+function T:Hide()
+    self:TrackAuras(false)
+    for _,b in pairs(self.buttons) do
+        showGlow(b.glow,b.animation,false)
+        b.preview:Hide()
+    end
+    if self.drag then self.drag:Update(false) end
+    if self.frame then self.frame:Hide() end
+end
+function T:Display()
+    if not self.active then self:Hide();return end
+    local preview=not self.inCombat and (not K.db.totems.locked or self.previewUntil~=nil)
+    local show=preview or self.inCombat and self.eligible and self.ready
+    if not show or not self.list or #self.list==0 then self:Hide();return end
+    if not self:TrackAuras(not preview) then self:Hide();return end
+    for i,def in ipairs(self.list) do
+        local b=self.buttons[def.key]
+        local previewPresent=preview and not self.missingOnly and i%2==1
+        b.preview:SetShown(previewPresent)
+        showGlow(b.glow,b.animation,not previewPresent)
+    end
+    self.frame:Show();self.drag:Update(preview and not K.db.totems.locked)
+end
+function T:Listen(active)
+    if self.listening==active then return end
+    self.listening=active
+    if not self.events then
+        if not active then return end
+        self.events=CreateFrame("Frame");self.events:SetScript("OnEvent",function(_,event) T:Event(event) end)
+    end
+    self.events:UnregisterAllEvents()
+    if active then for _,event in ipairs({"PLAYER_ENTERING_WORLD","ZONE_CHANGED_NEW_AREA","GROUP_ROSTER_UPDATE",
+        "PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED"}) do self.events:RegisterEvent(event) end end
+end
+function T:Event(event)
+    if event=="PLAYER_REGEN_DISABLED" then
+        self.inCombat=true;self.previewUntil=nil;K:CancelAfter("totems-preview");self:Display()
+    elseif event=="PLAYER_REGEN_ENABLED" then
+        self.inCombat=false;self:Hide();self:Apply()
+    else
+        K:After("totems-scope",.1,function()
+            if T.active then T:ScanScope();T:Display() end
+        end)
+    end
+end
+function T:Apply()
+    K:CancelAfter("totems-scope")
+    self.active=K.db.totems.enabled
+    self.inCombat=InCombatLockdown() and true or false
+    if not self.active then
+        self.previewUntil=nil;K:CancelAfter("totems-preview");self:Hide();self:Listen(false);return
+    end
+    self:Listen(true);self:Layout();self:ScanScope();self:Display()
+end
+function T:Preview()
+    if InCombatLockdown() then return end
+    if not K.db.totems.enabled then K:Print(L["请先启用图腾监控。"]);return end
+    self:Apply();self.previewUntil=GetTime()+10;self:Display()
+    K:After("totems-preview",10,function() T.previewUntil=nil;T:Display() end)
+end
+function T:ResetPosition()
+    for _,key in ipairs({"point","relative","x","y"}) do K.db.totems[key]=K.defaults.totems[key] end
+    self:Apply()
+end
+K:RegisterModule("Totems",nil,function() T:Apply() end)
