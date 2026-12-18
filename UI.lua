@@ -931,7 +931,7 @@ function U:BuildTotems(parent)
     end
     self.refreshers[#self.refreshers+1]=updateMissingGrowth;updateMissingGrowth()
     parent.cursor=y+38
-    self:Paragraph(parent,L["仅在地下城或团队副本内、队伍有萨满且战斗中显示。常规模式下，有增益时显示原色，缺少时褪色发光。"])
+    self:Paragraph(parent,L["仅在地下城或团队副本内、队伍有萨满且战斗中显示。只有一名萨满时，仅监控已勾选的风怒图腾。两名及以上时，按下方勾选监控。常规模式下，有增益时显示原色，缺少时褪色发光。"])
     local preview=button(parent,L["预览图标（10秒）"],220,function() K.Totems:Preview() end)
     preview:SetPoint("TOPLEFT",12,-parent.cursor);parent.cursor=parent.cursor+46
     self:Range(parent,L["图标大小"],function() return K.db.totems.size end,

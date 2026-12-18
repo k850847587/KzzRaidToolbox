@@ -1,6 +1,7 @@
 local _,K=...
 local L = K.L
-local T={buttons={},tracking={}}
+local T={}
+local Row={};Row.__index=Row
 K.Totems=T
 -- These are the recipient buffs, not the summon/cast spells or Windfury Weapon.
 -- Forever source: wowsims/forever sim/shaman/spell_data_auto_gen.go.
@@ -73,32 +74,41 @@ function T:IconLayout(rows)
 end
 function T:ScanScope()
     self.eligible=false
+    self.shamanCount=0
     local inside,kind=call(IsInInstance)
     if not yes(inside) or not K.Plain(kind) or (kind~="party" and kind~="raid") or not yes(call(IsInGroup)) then return end
     local raid=yes(call(IsInRaid))
     local count=math.floor(K.Clamp(call(GetNumGroupMembers),0,40))
-    local function shaman(unit)
+    local function countShaman(unit)
         local _,class=call(UnitClass,unit)
-        return K.Plain(class) and class=="SHAMAN"
+        if K.Plain(class) and class=="SHAMAN" then self.shamanCount=self.shamanCount+1 end
     end
     if raid then
-        for i=1,count do if shaman("raid"..i) then self.eligible=true;break end end
+        for i=1,count do countShaman("raid"..i) end
     else
-        if shaman("player") then self.eligible=true end
-        for i=1,math.min(4,math.max(0,count-1)) do if shaman("party"..i) then self.eligible=true;break end end
+        countShaman("player")
+        for i=1,math.min(4,math.max(0,count-1)) do countShaman("party"..i) end
     end
+    self.eligible=self.shamanCount>0
+end
+local function createRow(parent)
+    local frame=CreateFrame("Frame",nil,parent)
+    frame:Hide()
+    return setmetatable({frame=frame,buttons={},tracking={}},Row)
 end
 function T:Create()
     if self.frame then return end
     local frame=CreateFrame("Frame","KzzRaidToolboxTotems",UIParent);self.frame=frame
     frame:SetFrameStrata("MEDIUM");frame:Hide()
+    self.full=createRow(frame)
+    self.single=createRow(frame)
     self.drag=K.Movers:Create(frame,self,function() return K.db.totems end,L["图腾监控"],"KzzRaidToolboxTotemsMover",
         function() return not self.inCombat and not InCombatLockdown() end)
 end
 function T:LabelSize(size)
     return math.floor(K.Clamp(size*.36,7,16)+.5)
 end
-function T:Button(def)
+function Row:Button(def)
     local b=self.buttons[def.key]
     if b then return b end
     local clip=CreateFrame("Frame",nil,self.frame,layoutTemplate)
@@ -145,7 +155,7 @@ local function auraCandidates(def)
     for _,id in ipairs(def.ids) do ids[id]=true end
     return {includeSpellIDs=ids}
 end
-function T:Track(container,active)
+function Row:Track(container,active)
     if (self.tracking[container]==true)==active then return true end
     local ok,err=pcall(container.SetEnabled,container,active)
     -- A failed enable can leave a partial registration for Hide to release.
@@ -153,7 +163,7 @@ function T:Track(container,active)
     if not ok then self.nativeError=K.Text(err) end
     return ok
 end
-function T:TrackAuras(active)
+function Row:TrackAuras(active)
     local ready=true
     if self.container and not self:Track(self.container,active and not self.missingOnly) then ready=false end
     for _,b in pairs(self.buttons) do
@@ -161,7 +171,7 @@ function T:TrackAuras(active)
     end
     return ready
 end
-function T:Prepare(def,b)
+function Row:Prepare(def,b)
     local container=self.container
     if container and self.nativeSlots[def.key]~=nil then return true end
     local ok,err=pcall(function()
@@ -185,7 +195,7 @@ function T:Prepare(def,b)
     if not ok then self.nativeError=K.Text(err) end
     return ok
 end
-function T:PlaceMissing(def,b,previous,side,size,step)
+function Row:PlaceMissing(def,b,previous,side,size,step)
     local presence=b.presence
     local width,height=step+1,size+1
     -- An empty native group is 1x1. A match expands it back to the previous
@@ -227,18 +237,17 @@ local function placeFixed(clip,frame,x,size)
     clip:SetPoint("TOPLEFT",frame,"TOPLEFT",x,0)
     clip:SetPoint("BOTTOMRIGHT",frame,"TOPLEFT",x+size,-size)
 end
-function T:Layout()
-    self:Create();self.list=self:Selection()
-    local width,height,positions,size,gap=self:IconLayout(self.list)
+function Row:Layout(list)
+    self:Hide()
+    self.list=list
+    local width,height,positions,size,gap=T:IconLayout(list)
     local frame=self.frame
     self.missingOnly=K.db.totems.missingOnly==true
-    local side=sides[self:Growth()]
-    if self.layoutReady then self:Anchor() end
-    frame:SetSize(width,height);self.layoutReady=true;self:Anchor()
+    local side=sides[T:Growth()]
+    frame:ClearAllPoints()
+    frame:SetSize(width,height)
+    frame:SetPoint(side.near,frame:GetParent(),side.near)
     self.ready=true;self.nativeError=nil
-    if #self.list>0 and not self.container and not InCombatLockdown() and C_AddOns and C_AddOns.LoadAddOn then
-        pcall(C_AddOns.LoadAddOn,"Blizzard_AuraContainer")
-    end
 
     local previous=frame
     for _,b in pairs(self.buttons) do b.selected=false end
@@ -247,7 +256,7 @@ function T:Layout()
         b:SetSize(size,size);b:ClearAllPoints();b:SetPoint(side.bottomNear,b.clip,side.bottomNear)
         b.clip:ClearAllPoints()
         b.glow:SetScale(size/K.EdgeGlow.canvasSize)
-        if b.label then b.label:SetFont(GameFontNormal:GetFont(),self:LabelSize(size),"OUTLINE") end
+        if b.label then b.label:SetFont(GameFontNormal:GetFont(),T:LabelSize(size),"OUTLINE") end
         b:EnableMouse(not self.missingOnly)
         if self.missingOnly then
             if self.ready then
@@ -287,27 +296,52 @@ function T:Layout()
         end
     end
 end
-function T:Hide()
+function T:Layout()
+    self:Create()
+    local list=self:Selection()
+    local width,height=self:IconLayout(list)
+    if self.layoutReady then self:Anchor() end
+    self.frame:SetSize(width,height);self.layoutReady=true;self:Anchor()
+    if #list>0 and not self.full.container and not InCombatLockdown() and C_AddOns and C_AddOns.LoadAddOn then
+        pcall(C_AddOns.LoadAddOn,"Blizzard_AuraContainer")
+    end
+    -- Prepare both layouts before combat so roster changes only switch visibility and aura tracking.
+    self.full:Layout(list)
+    self.single:Layout(K.db.totems.selected.windfury and {byKey.windfury} or {})
+end
+function Row:Hide()
     self:TrackAuras(false)
     for _,b in pairs(self.buttons) do
         showGlow(b.glow,b.animation,false)
         b.preview:Hide()
     end
+    self.frame:Hide()
+end
+function T:Hide()
+    if self.full then self.full:Hide() end
+    if self.single then self.single:Hide() end
     if self.drag then self.drag:Update(false) end
     if self.frame then self.frame:Hide() end
 end
-function T:Display()
-    if not self.active then self:Hide();return end
-    local preview=not self.inCombat and (not K.db.totems.locked or self.previewUntil~=nil)
-    local show=preview or self.inCombat and self.eligible and self.ready
-    if not show or not self.list or #self.list==0 then self:Hide();return end
-    if not self:TrackAuras(not preview) then self:Hide();return end
+function Row:Display(preview)
+    if not self:TrackAuras(not preview) then return false end
     for i,def in ipairs(self.list) do
         local b=self.buttons[def.key]
         local previewPresent=preview and not self.missingOnly and i%2==1
         b.preview:SetShown(previewPresent)
         showGlow(b.glow,b.animation,not previewPresent)
     end
+    self.frame:Show()
+    return true
+end
+function T:Display()
+    if not self.active then self:Hide();return end
+    local preview=not self.inCombat and (not K.db.totems.locked or self.previewUntil~=nil)
+    local row=self.inCombat and self.shamanCount==1 and self.single or self.full
+    local show=preview or self.inCombat and self.eligible and row.ready
+    if not show or not row.list or #row.list==0 then self:Hide();return end
+    if row==self.single then self.full:Hide() else self.single:Hide() end
+    if not row:Display(preview) then self:Hide();return end
     self.frame:Show();self.drag:Update(preview and not K.db.totems.locked)
 end
 function T:Listen(active)
@@ -323,7 +357,7 @@ function T:Listen(active)
 end
 function T:Event(event)
     if event=="PLAYER_REGEN_DISABLED" then
-        self.inCombat=true;self.previewUntil=nil;K:CancelAfter("totems-preview");self:Display()
+        self.inCombat=true;self.previewUntil=nil;K:CancelAfter("totems-preview");self:ScanScope();self:Display()
     elseif event=="PLAYER_REGEN_ENABLED" then
         self.inCombat=false;self:Hide();self:Apply()
     else
