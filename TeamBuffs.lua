@@ -74,7 +74,7 @@ end
 local function inScope()
     local grouped=call(IsInGroup)
     if not K.Plain(grouped) then return false end
-    if grouped==false then B.blessingOwners=nil end
+    if grouped==false then B.blessingOwners=nil;B.lastGroupSent=nil end
     if grouped~=true then return false end
     local inside,kind=call(IsInInstance)
     kind=text(kind)
@@ -91,6 +91,15 @@ local function deadOrGhost()
 end
 local function whisperInInstance(kind)
     return kind=="party" or kind=="raid"
+end
+local function groupRequestChannel(kind)
+    if not whisperInInstance(kind) then return end
+    local grouped=call(IsInGroup)
+    if not K.Plain(grouped) or grouped~=true then return end
+    local instance=LE_PARTY_CATEGORY_INSTANCE and call(IsInGroup,LE_PARTY_CATEGORY_INSTANCE)
+    if K.Plain(instance) and instance==true then return "INSTANCE_CHAT" end
+    local raid=call(IsInRaid)
+    if K.Plain(raid) and type(raid)=="boolean" then return raid and "RAID" or "PARTY" end
 end
 local function reviveInstance()
     local grouped=call(IsInGroup)
@@ -395,18 +404,24 @@ function B:Recipient(def)
             if member.online and member.name then return member,nil,L["单骑士"] end
             return nil,L["队内骑士暂时无法联系。"]
         end
+        -- A complete roster with multiple paladins can request unresolved blessings in group chat.
+        local ownPaladin=self.playerClass=="PALADIN" and 1 or 0
+        local canRequestGroup=(self.classes.PALADIN or 0)>ownPaladin
         local owner=self.blessingOwners and self.blessingOwners[def.key]
         if P then
-            local assigned,reason=P:Provider(def.key,self.roster or {},owner)
+            local assigned,reason,unresolved=P:Provider(def.key,self.roster or {},owner)
             if assigned then return assigned,nil,"PallyPower" end
-            if reason then return nil,reason end
+            if reason then return nil,reason,nil,unresolved and canRequestGroup end
         end
         local member=owner and self.byGUID[owner]
-        if member and member.class=="PALADIN" and member.name then
-            if member.online then return member,nil,L["实际施法"] end
-            return nil,member.name..L["（施法者暂离线）"]
+        if member and member.class=="PALADIN" then
+            if member.name then
+                if member.online then return member,nil,L["实际施法"] end
+                return nil,member.name..L["（施法者暂离线）"]
+            end
+            return nil,L["队内骑士暂时无法联系。"]
         end
-        return nil,L["尚未识别施法者或同步到这项祝福的分配。"]
+        return nil,L["尚未识别施法者或同步到这项祝福的分配。"],nil,canRequestGroup
     end
     local giver=self.givers[def.key]
     local member=giver and (self.byGUID or {})[giver]
@@ -438,70 +453,90 @@ function B:GetWhisperSender()
     local send=C_ChatInfo and C_ChatInfo.SendChatMessage or SendChatMessage
     if type(send)=="function" then return send end
 end
-local function draftWhisper(name,message)
+local function draftRequest(channel,name,message)
     local util=ChatFrameUtil
     local choose=util and util.ChooseBoxForSend or ChatEdit_ChooseBoxForSend
     local edit=call(choose) or ChatFrame1EditBox
-    if not edit then return false,L["游戏当前无法打开密语输入框。"] end
+    if not edit then
+        return false,L[name and "游戏当前无法打开密语输入框。" or "游戏当前无法打开聊天输入框。"]
+    end
     local activate=util and util.ActivateChat or ChatEdit_ActivateChat
     local ok=pcall(function()
         if activate then activate(edit) else edit:Show();edit:SetFocus() end
-        -- Set the recipient directly so character surnames with spaces stay intact.
-        if edit.SetChatType then edit:SetChatType("WHISPER") else edit:SetAttribute("chatType","WHISPER") end
-        if edit.SetTellTarget then edit:SetTellTarget(name) else edit:SetAttribute("tellTarget",name) end
+        if edit.SetChatType then edit:SetChatType(channel) else edit:SetAttribute("chatType",channel) end
+        if name then
+            -- Set the recipient directly so character surnames with spaces stay intact.
+            if edit.SetTellTarget then edit:SetTellTarget(name) else edit:SetAttribute("tellTarget",name) end
+        end
         edit:SetText(message)
         if edit.UpdateHeader then edit:UpdateHeader() else call(ChatEdit_UpdateHeader,edit) end
         if edit.SetCursorPosition then edit:SetCursorPosition(#message) end
     end)
-    if not ok then return false,L["游戏当前无法填写密语。"] end
-    return true,L["已填入密语，按回车发送。"]
+    if not ok then return false,L[name and "游戏当前无法填写密语。" or "游戏当前无法填写队伍请求。"] end
+    return true,L[name and "已填入密语，按回车发送。" or "已填入队伍请求，按回车发送。"]
+end
+function B:LastRequest(member)
+    if member then return self.lastSent[member.guid] end
+    return self.lastGroupSent
 end
 function B:Send(member,defs,automatic)
     if not self.active or self.previewUntil or self.layoutPreview then return false,L["当前为预览，不会发送密语。"] end
-    local ready,reason=self:CanRun()
+    local ready,reason,kind=self:CanRun()
     if not ready then return false,reason end
     if self.layoutPreview then return false,L["当前为预览，不会发送密语。"] end
-    if self.rosterDirty then self:BuildRoster() end
-    local current=(self.byGUID or {})[member.guid]
-    local connected=current and call(UnitIsConnected,current.unit)
-    -- Revalidate the current token immediately before sending, even if the
-    -- coalesced roster event has not yet rebuilt the roster.
-    if not current or text(call(UnitGUID,current.unit))~=member.guid or not K.Plain(connected)
-        or connected~=true or fullName(current.unit)~=member.name then
-        self.rosterDirty=true;return false,L["给予者已离队或暂时无法联系。"]
+    if self.rosterDirty or not member then self:BuildRoster() end
+    local channel,name
+    if member then
+        local current=(self.byGUID or {})[member.guid]
+        local connected=current and call(UnitIsConnected,current.unit)
+        -- Revalidate the recipient before sending in case roster tokens changed.
+        if not current or text(call(UnitGUID,current.unit))~=member.guid or not K.Plain(connected)
+            or connected~=true or fullName(current.unit)~=member.name then
+            self.rosterDirty=true;return false,L["给予者已离队或暂时无法联系。"]
+        end
+        if member.guid==self.playerGUID then return false,L["这个 Buff 可以由你自己补。"] end
+        channel,name="WHISPER",member.name
+    else
+        channel=groupRequestChannel(kind)
+        if not channel then return false,L["仅在五人本和团队副本中通过队伍频道请求祝福。"] end
     end
     for _,def in ipairs(defs) do
-        if def.class=="PALADIN" then
-            local recipient,reason=self:Recipient(def)
-            if not recipient or recipient.guid~=member.guid then
+        if def.class=="PALADIN" or not member then
+            local recipient,reason,_,requestGroup=self:Recipient(def)
+            if member then
+                if not recipient or recipient.guid~=member.guid then
+                    return false,reason or L["请向已识别的队内来源者请求祝福。"]
+                end
+            elseif recipient or not requestGroup then
                 return false,reason or L["请向已识别的队内来源者请求祝福。"]
             end
         end
     end
-    if member.guid==self.playerGUID then return false,L["这个 Buff 可以由你自己补。"] end
     local now=GetTime()
-    local last=self.lastSent[member.guid]
-    if last and now-last<10 then return false,L["刚刚已向该玩家请求，请稍候。"] end
+    local last=self:LastRequest(member)
+    if last and now-last<10 then
+        return false,L[member and "刚刚已向该玩家请求，请稍候。" or "刚刚已在队伍频道请求，请稍候。"]
+    end
     local names={}
     for _,def in ipairs(defs) do names[#names+1]=def.names[1][K.auraNameIndex] end
     local message=L["麻烦补一下"]..table.concat(names,L["、"])..L["，谢谢！"]
     local send=self:GetWhisperSender()
     if not send then
         if automatic then return false end
-        return draftWhisper(member.name,message)
+        return draftRequest(channel,name,message)
     end
     self.sending,self.blockedDuringSend=true,false
-    local ok,result=pcall(send,message,"WHISPER",nil,member.name)
+    local ok,result=pcall(send,message,channel,nil,name)
     self.sending=false
     if not ok or not K.Plain(result) or result==false or self.blockedDuringSend then
         self.sendDisabled=true
         if automatic then
-            K:Print(L["客户端暂停了团队 Buff 自动密语。左键可填写手动请求。"])
+            K:Print(L["客户端暂停了团队 Buff 自动请求。左键可填写手动请求。"])
             return false
         end
-        return draftWhisper(member.name,message)
+        return draftRequest(channel,name,message)
     end
-    self.lastSent[member.guid]=now
+    if member then self.lastSent[member.guid]=now else self.lastGroupSent=now end
     -- Clicking also satisfies the automatic request for this aura cycle.
     for _,def in ipairs(defs) do
         local state=self.states[def.key]
@@ -520,8 +555,8 @@ function B:Click(key)
     local selected=false
     for _,entry in ipairs(self.list or {}) do if entry==def then selected=true;break end end
     if not selected then return end
-    local member,reason=self:Recipient(def)
-    if not member then K:Print(reason);return end
+    local member,reason,_,requestGroup=self:Recipient(def)
+    if not member and not requestGroup then K:Print(reason);return end
     local _,hint=self:Send(member,{def},false)
     if hint then K:Print(hint) end
 end
@@ -563,6 +598,7 @@ function B:AutoRequests()
     if not expire and not revive then return end
 
     local groups,order={},{}
+    local groupChannel=groupRequestChannel(kind)
     local waiting=false
     for _,def in ipairs(self.list or {}) do
         local state=self.states[def.key]
@@ -576,10 +612,11 @@ function B:AutoRequests()
         end
         if checkMissing and not readable then waiting=true end
         if missing or cycle then
-            local member=self:Recipient(def)
-            if member and member.guid~=self.playerGUID then
-                local group=groups[member.guid]
-                if not group then group={member=member,defs={}};groups[member.guid]=group;order[#order+1]=group end
+            local member,_,_,requestGroup=self:Recipient(def)
+            if (member and member.guid~=self.playerGUID) or (requestGroup and groupChannel) then
+                local key=member and member.guid or "group"
+                local group=groups[key]
+                if not group then group={member=member,defs={}};groups[key]=group;order[#order+1]=group end
                 group.defs[#group.defs+1]=def
                 group.missing=group.missing or missing
             elseif missing and not member then waiting=true
@@ -590,7 +627,7 @@ function B:AutoRequests()
     local nextCheck=revive and revive.deadline
     for _,group in ipairs(order) do
         local canSend=sender and not self.sendDisabled
-        local last=group.missing and self.lastSent[group.member.guid]
+        local last=group.missing and self:LastRequest(group.member)
         if canSend and last and now-last<10 then
             waiting=true
             nextCheck=math.min(nextCheck,last+10+.05)
@@ -600,7 +637,7 @@ function B:AutoRequests()
                 waiting=true
                 if not sender and not revive.restrictionHint then
                     revive.restrictionHint=true
-                    K:Print(L["复活补 Buff 的自动密语暂受限制，左键缺失图标可填写请求。"])
+                    K:Print(L["复活补 Buff 的自动请求暂受限制，左键缺失图标可填写请求。"])
                 end
             end
         end
@@ -854,7 +891,8 @@ function B:Render(list,states)
     else K:CancelAfter("team-buffs-text") end
 end
 function B:Tooltip(button,def)
-    if not self:CanRun() then return end
+    local ready,_,kind=self:CanRun()
+    if not ready then return end
     if not GameTooltip then return end
     self.tooltipOwner=button
     GameTooltip:SetOwner(button,"ANCHOR_RIGHT")
@@ -871,13 +909,19 @@ function B:Tooltip(button,def)
                 or L["Buff 状态暂不可读。"]
             GameTooltip:AddLine(message,1,.75,.25,true)
         end
-        local member,reason,source=self:Recipient(def)
+        local member,reason,source,requestGroup=self:Recipient(def)
         if member then
             if source then GameTooltip:AddDoubleLine(L["提供者"],member.name..L["（"]..source..L["）"],1,.82,0,1,1,1) end
             local draft=not self:GetWhisperSender()
             local hint=draft and (L["左键填写密语给 "]..member.name) or (source and L["左键请求祝福"] or L["左键密语 "]..member.name)
             GameTooltip:AddLine(member.guid==self.playerGUID and L["可自行补充"] or hint,.6,.85,1,true)
-        else GameTooltip:AddLine(reason,.7,.7,.7,true) end
+        else
+            GameTooltip:AddLine(reason,.7,.7,.7,true)
+            if requestGroup and groupRequestChannel(kind) then
+                local hint=self:GetWhisperSender() and L["左键在队伍频道请求祝福"] or L["左键填写队伍频道请求"]
+                GameTooltip:AddLine(hint,.6,.85,1,true)
+            end
+        end
     end
     GameTooltip:Show()
 end
@@ -897,8 +941,9 @@ function B:Schedule()
             local due=state.expires+.05
             if canRequest and self.notified[def.key]~=self:Cycle(state) then
                 local requestAt=state.expires-30+.05
-                local member=self:Recipient(def)
-                local last=member and self.lastSent[member.guid]
+                local member,_,_,requestGroup=self:Recipient(def)
+                local last
+                if member or (requestGroup and groupRequestChannel(kind)) then last=self:LastRequest(member) end
                 if last then requestAt=math.max(requestAt,last+10+.05) end
                 if requestAt>now and requestAt<state.expires then due=requestAt end
             end

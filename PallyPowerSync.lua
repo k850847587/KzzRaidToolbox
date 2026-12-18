@@ -267,13 +267,13 @@ function P:Provider(key, roster, observedGUID)
             end
         end
     end
-    if duplicate then return nil,L["PallyPower 分给了多个骑士，请核对分配。"] end
+    if duplicate then return nil,L["PallyPower 分给了多个骑士，请核对分配。"],true end
     if member then return member end
     if unavailable then return nil,L["PallyPower 分配的骑士暂时无法联系。"] end
     -- Partial sync: don't ask a remembered caster who already has a different assignment.
     local plan = observedGUID and self.plans[observedGUID]
     local other = plan and (plan.personal or plan.class)
     if other and other > 0 and other ~= wanted then
-        return nil,L["PallyPower 已为原施法者分配了其他祝福。"]
+        return nil,L["PallyPower 已为原施法者分配了其他祝福。"],true
     end
 end
