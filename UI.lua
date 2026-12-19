@@ -1457,7 +1457,7 @@ function U:BuildCombatTimerStyle(parent)
     self:Range(parent,L["纵向偏移"],function() return db.y end,function(v) db.y=v;apply() end,-1000,1000)
 end
 local function dbmCheck(ui, parent, db, key, label, description)
-    ui:Check(parent, label, function() return db[key] end, function(value)
+    return ui:Check(parent, label, function() return db[key] end, function(value)
         db[key] = value
         if db == K.db.dbmEnhancement and (key == "enabled" or key == "autoRole") then
             K.DBMEnhancement:QueueAutoRole()
@@ -1476,12 +1476,13 @@ end
 function U:BuildDBMPosition(parent, key, module)
     local db = K.db[key]
     self:Section(parent, L["位置与预览"])
-    dbmCheck(self, parent, db, "locked", L["锁定位置"])
+    local lock = dbmCheck(self, parent, db, "locked", L["锁定位置"])
     local preview = button(parent, L["预览（8 秒）"], 151, function() K.DBMEnhancement:Preview(key) end)
     local reset = button(parent, L["重置位置"], 151, function() K[module]:ResetPosition() end)
     preview:SetPoint("TOPLEFT", 12, -parent.cursor)
     reset:SetPoint("LEFT", preview, "RIGHT", 10, 0)
     parent.cursor = parent.cursor + 46
+    return lock, preview
 end
 
 function U:BuildDBMCountdown(parent)
@@ -1489,8 +1490,13 @@ function U:BuildDBMCountdown(parent)
     dbmCheck(self, parent, common, "enabled", L["启用 DBM 增强"])
     dbmCheck(self, parent, common, "autoRole", L["自动职责"],
         L["开启后接管 DBM 自动职责。登录、重载、重新开启或切换天赋后，首次可设置队伍职责时各执行一次。治疗天赋设为治疗，其余设为输出。之后可手动调整。"])
-    dbmCheck(self, parent, common, "hideDBM", L["隐藏已替换的 DBM 技能条"],
-        L["使用全程计时条时，超出显示上限的计时会在 KZZ 等待空位。仅使用竖向时间轴时，隐藏轴上正在显示的对应 DBM 条。"])
+    local hideDBM = self:Check(parent, L["隐藏已替换的 DBM 技能条"],
+        function() return not module:TimelineSuppressed() and common.hideDBM end,
+        function(value)
+            if not module:TimelineSuppressed() then common.hideDBM = value; module:Refresh(true) end
+        end, L["使用全程计时条时，超出显示上限的计时会在 KZZ 等待空位。仅使用竖向时间轴时，隐藏轴上正在显示的对应 DBM 条。"]
+            .. "\n" .. L["露露轻量时间轴启用时，由露露管理原生 DBM 条的显隐。"])
+    self.refreshers[#self.refreshers + 1] = function() enabled(hideDBM, not module:TimelineSuppressed()) end
     dbmCheck(self, parent, db, "enabled", L["显示开怪与休息倒计时"])
     dbmCheck(self, parent, db, "hideNative", L["隐藏暴雪队伍倒计时进度条"],
         L["增强倒计时条显示时隐藏原生的队伍倒计时进度条。"])
@@ -1521,8 +1527,13 @@ function U:BuildDBMCountdown(parent)
 end
 
 function U:BuildDBMTimeline(parent)
-    local db = K.db.dbmTimeline
-    dbmCheck(self, parent, db, "enabled", L["显示竖向时间轴"])
+    local module, db = K.DBMEnhancement, K.db.dbmTimeline
+    local toggle = self:Check(parent, L["显示竖向时间轴"], function()
+        return not module:TimelineSuppressed() and db.enabled
+    end, function(value)
+        if not module:TimelineSuppressed() then db.enabled = value; module:Refresh(true) end
+    end)
+    local notice = self:Paragraph(parent, L["露露轻量时间轴启用时，自动暂停 KZZ 竖向时间轴，关闭后恢复之前的设置。"], 48)
     dbmRange(self, parent, db, "window", L["时间轴长度（秒）"], 2, 40)
     dbmRange(self, parent, db, "length", L["轨道长度"], 100, 450)
     dbmRange(self, parent, db, "size", L["图标大小"], 18, 60)
@@ -1534,7 +1545,18 @@ function U:BuildDBMTimeline(parent)
         K.DBMEnhancement:Refresh(true)
     end)
     dbmRange(self, parent, db, "nameGap", L["文字与图标间距"], 0, 40)
-    self:BuildDBMPosition(parent, "dbmTimeline", "DBMTimeline")
+    local lock, preview = self:BuildDBMPosition(parent, "dbmTimeline", "DBMTimeline")
+    self.refreshers[#self.refreshers + 1] = function()
+        local suppressed = module:TimelineSuppressed()
+        notice:SetText(suppressed
+            and L["已避让露露轻量时间轴（Rurutia_Timeline）。KZZ 竖向时间轴已暂停，关闭露露后恢复原设置。"]
+            or L["露露轻量时间轴启用时，自动暂停 KZZ 竖向时间轴，关闭后恢复之前的设置。"])
+        if suppressed then notice:SetTextColor(1, .78, .28)
+        else notice:SetTextColor(.66, .7, .76) end
+        enabled(toggle, not suppressed)
+        enabled(lock, not suppressed)
+        enabled(preview, not suppressed)
+    end
 end
 
 function U:BuildDBMFullTimers(parent)

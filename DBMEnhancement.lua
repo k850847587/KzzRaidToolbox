@@ -41,6 +41,29 @@ local views = {
 }
 local hookedDBM, hookedNative = {}, {}
 
+function Enhancement:TimelineSuppressed()
+    local api = _G.RurutiaTimelineAPI
+    if type(api) == "table" and type(api.IsTimerProviderReady) == "function" then
+        local ok, ready = pcall(api.IsTimerProviderReady)
+        if ok and K.Plain(ready) and type(ready) == "boolean" then return ready end
+    end
+    -- Older RTL versions may only expose their persisted switch.
+    if not (C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("Rurutia_Timeline")) then
+        return false
+    end
+    local settings = _G.RurutiaTimelineDB
+    return type(settings) == "table" and settings.enabled ~= false
+end
+
+function Enhancement:BindRurutiaTimeline()
+    local api = _G.RurutiaTimelineAPI
+    if type(api) ~= "table" or self.rurutiaAPI == api or type(api.RegisterProviderCallback) ~= "function" then return end
+    local ok = pcall(api.RegisterProviderCallback, self, function()
+        if self.rurutiaActive ~= self:TimelineSuppressed() then self:Refresh(true) end
+    end)
+    if ok then self.rurutiaAPI = api end
+end
+
 local function readableString(value)
     return K.Plain(value) and type(value) == "string" and value ~= ""
 end
@@ -514,7 +537,7 @@ function Enhancement:SyncDBMBars(wanted)
             if not hookedDBM[frame] then
                 hooksecurefunc(frame, "SetAlpha", function(owner, alpha)
                     local masked = self.hiddenDBM[owner]
-                    if not masked or masked.changing then return end
+                    if not masked or masked.changing or self:TimelineSuppressed() then return end
                     masked.alpha = K.Number(alpha, masked.alpha)
                     masked.changing = true
                     owner:SetAlpha(0)
@@ -523,7 +546,7 @@ function Enhancement:SyncDBMBars(wanted)
                 if frame.EnableMouse then
                     hooksecurefunc(frame, "EnableMouse", function(owner, enabled)
                         local masked = self.hiddenDBM[owner]
-                        if not masked or masked.changing then return end
+                        if not masked or masked.changing or self:TimelineSuppressed() then return end
                         if K.Plain(enabled) then masked.mouse = enabled == true end
                         masked.changing = true
                         owner:EnableMouse(false)
@@ -593,9 +616,12 @@ end
 function Enhancement:Refresh(reanchor)
     self:Create()
     local now = GetTime()
+    local suppressedTimeline = self:TimelineSuppressed()
+    local compatibilityChanged = self.rurutiaActive ~= suppressedTimeline
+    self.rurutiaActive = suppressedTimeline
     local live = K.db.dbmEnhancement.enabled and not K.Movers.editing
     local enabledCountdown = live and K.db.dbmCountdown.enabled
-    local enabledTimeline = live and K.db.dbmTimeline.enabled
+    local enabledTimeline = live and K.db.dbmTimeline.enabled and not suppressedTimeline
     local enabledFull = live and K.db.dbmFullTimers.enabled
     if self.party and self.party.finish <= now then self.party = nil end
     local party = enabledCountdown and self.party or nil
@@ -611,7 +637,9 @@ function Enhancement:Refresh(reanchor)
     end
     local models = { layout(views[1], countdown and { countdown } or {}), timeline, layout(views[3], full) }
     local wanted = {}
-    if K.db.dbmEnhancement.hideDBM then
+    -- RTL controls native DBM bar visibility while its timeline is enabled.
+    -- Sharing the alpha/mouse hooks would cause each addon to save the other's masked state.
+    if K.db.dbmEnhancement.hideDBM and not suppressedTimeline then
         -- The full timer view keeps overflow in its ordered queue until a row is available.
         local covered = enabledFull and timers or timeline.items
         for _, timer in ipairs(covered) do
@@ -620,11 +648,12 @@ function Enhancement:Refresh(reanchor)
     end
     for index, view in ipairs(views) do
         local db = K.db[view.key]
+        local suppressed = view.key == "dbmTimeline" and suppressedTimeline
         local finish = self.previews[view.key]
-        if finish and finish <= now then self.previews[view.key] = nil; finish = nil end
-        local unlocked = not db.locked and K:CanConfigure() and not K.Movers.editing
+        if finish and (finish <= now or suppressed) then self.previews[view.key] = nil; finish = nil end
+        local unlocked = not suppressed and not db.locked and K:CanConfigure() and not K.Movers.editing
         local model = models[index]
-        local previewing = not K.Movers.editing and (finish or unlocked)
+        local previewing = not suppressed and not K.Movers.editing and (finish or unlocked)
         if #model.items == 0 and previewing then model = layout(view, samples(view, now, finish)) end
         local strata = previewing and "FULLSCREEN_DIALOG" or "MEDIUM"
         if view.strata ~= strata then
@@ -639,6 +668,14 @@ function Enhancement:Refresh(reanchor)
     local watchingDBM = (enabledTimeline or enabledFull or enabledCountdown) and next(self.timers)
     local updating = (enabledCountdown and self.party) or watchingDBM or next(self.previews)
     self.control:SetScript("OnUpdate", updating and self.update or nil)
+    if compatibilityChanged then
+        local editor = K.Movers.editing and K.Movers.entries.dbmTimeline
+        if editor then
+            editor.model = K.Movers:SampleModel(editor.def)
+            K.Movers:UpdateEntry(editor)
+        end
+        K:Signal("SETTINGS")
+    end
 end
 
 function Enhancement:ReadNative(remaining, duration, sender)
@@ -835,6 +872,7 @@ function Enhancement:BindDBM()
 end
 
 function Enhancement:Preview(key)
+    if key == "dbmTimeline" and self:TimelineSuppressed() then return end
     self.previews[key] = GetTime() + 8
     self:Refresh()
 end
@@ -855,16 +893,26 @@ function Enhancement:Init()
         self:Refresh()
     end
     self:Create()
+    self:BindRurutiaTimeline()
     self:BindDBM()
     if type(StartTimer_SetTexNumbers) == "function" then
         hooksecurefunc("StartTimer_SetTexNumbers", function(timer, ...)
             self:HideNativePullNumbers(timer, ...)
         end)
     end
-    K:On("ADDON_LOADED", self, function(_, name) if name == "DBM-Core" then self:BindDBM() end end)
+    K:On("ADDON_LOADED", self, function(_, name)
+        if name == "DBM-Core" then
+            self:BindDBM()
+        elseif name == "Rurutia_Timeline" then
+            self:BindRurutiaTimeline()
+            self:Refresh(true)
+        end
+    end)
     K:On("PLAYER_ENTERING_WORLD", self, function()
         self.roleWorldReady = true
         self:QueueAutoRole()
+        self:BindRurutiaTimeline()
+        self:Refresh()
     end)
     for _, event in ipairs({ "GROUP_ROSTER_UPDATE", "PLAYER_STOPPED_MOVING" }) do
         K:On(event, self, function() self:QueueAutoRole() end)
@@ -901,7 +949,10 @@ for _, view in ipairs(views) do
     K[view.module] = view
     table.insert(K.Movers.definitions, { key = view.key, title = view.title, module = view.module })
     function view:Create() Enhancement:Create() end
-    function view:EditorModel() return layout(self, samples(self, GetTime())) end
+    function view:EditorModel()
+        if self.key == "dbmTimeline" and Enhancement:TimelineSuppressed() then return layout(self, {}) end
+        return layout(self, samples(self, GetTime()))
+    end
     function view:DrawEditor(entry, bounds)
         entry.samples = entry.samples or {}
         paintRows(entry.content, entry.samples, entry.model)
@@ -933,6 +984,7 @@ for _, view in ipairs(views) do
 end
 
 K:RegisterModule("DBMEnhancement", function() Enhancement:Init() end, function()
+    Enhancement:BindRurutiaTimeline()
     Enhancement:BindDBM()
     Enhancement:QueueAutoRole()
     Enhancement:Refresh(true)
