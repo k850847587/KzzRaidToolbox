@@ -1,7 +1,7 @@
 local addonName,K=...
 local L = K.L
 _G.KzzRaidToolbox=K
-K.name,K.version=addonName,"1.12.64"
+K.name,K.version=addonName,"1.12.65"
 K.teamBuffMaxPerLine=10
 K.theme={accent={233/255,99/255,115/255,1},hex="e96373"}
 K.icon="Interface\\AddOns\\KzzRaidToolbox\\Media\\KzzIcon"
@@ -46,7 +46,7 @@ K.defaults={schema=1,minimap={shown=true,angle=245},window={},editor={texture="S
     burstMonitor={enabled=true,locked=true,size=36,spacing=2,growth="RIGHT",
         areas={outdoor=true,party=true,raid=true,pvp=true},point="LEFT",relative="CENTER",x=-227,y=-159},
     trinkets={enabled=true,locked=true,size=40,spacing=6,growth="RIGHT",
-        procEnabled=true,procRules={},crusaderICD=60,order={},
+        swapBadgeScale=65,procEnabled=true,procRules={},crusaderICD=60,order={},
         gear={weapons=true,ringUse=false,ringProc=false,setUse=false,setProc=false,boots=false,otherUse=false,otherProc=false},
         areas={outdoor=true,party=true,raid=true,pvp=true},point="LEFT",relative="CENTER",x=-43,y=-100,rules={}}}
 function K.Copy(value)

@@ -8,8 +8,6 @@ local events = {"PLAYER_ENTERING_WORLD", "PLAYER_TARGET_CHANGED", "PLAYER_EQUIPM
     "BAG_UPDATE_DELAYED", "GET_ITEM_INFO_RECEIVED", "ITEM_DATA_LOAD_RESULT",
     "INSTANCE_ENCOUNTER_ENGAGE_UNIT", "PLAYER_REGEN_ENABLED", "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST"}
 
--- Forever encounter 3345, Gharalis the Abyssal, can be classified as elite.
-local knownBosses = {[250075]=true}
 -- Verified gear whose combat effect is exclusively against undead.
 local knownUndeadGear = {
     [13209]={name=L["黎明之印"],icon="Interface\\Icons\\inv_misc_armorkit_18",onlyUndead=true},
@@ -22,7 +20,9 @@ local function call(fn, ...)
 end
 
 local function flag(value)
-    if K.Plain(value) and type(value) == "boolean" then return value end
+    if not K.Plain(value) then return end
+    if type(value) == "boolean" then return value end
+    if value == 1 then return true elseif value == 0 then return false end
 end
 
 local function text(value)
@@ -40,43 +40,35 @@ end
 
 local function targetIsUndead()
     local name, creatureType = call(UnitCreatureType, "target")
-    local id = positiveID(creatureType)
-    if id then
-        if id ~= 10 then return id == 6 end
-        return
-    end
     name = text(name)
-    if name then
-        local lower = name:lower()
-        if lower == "未指定" or lower == "未分类" or lower == "未分類" or lower == "未知"
-            or lower == "not specified" or lower == "unknown" then return end
-        return lower == "亡灵" or lower == "亡靈" or lower == "不死族" or lower == "不死生物" or lower == "undead"
-    end
+    local lower = name and name:lower():match("^%s*(.-)%s*$")
+    if lower == "亡灵" or lower == "亡靈" or lower == "不死族" or lower == "不死生物" or lower == "undead" then return true end
+    local id = positiveID(creatureType)
+    if id and id ~= 10 then return id == 6 end
+    if not lower or lower == "" or lower == "未指定" or lower == "未分类" or lower == "未分類" or lower == "未知"
+        or lower == "not specified" or lower == "unknown" then return end
+    return false
 end
 
-local function targetIsBoss()
-    if flag(call(UnitIsBossMob, "target")) or text(call(UnitClassification, "target")) == "worldboss" then return true end
-    for i=1,5 do
-        if flag(call(UnitIsUnit, "target", "boss"..i)) then return true end
-    end
-    local id = positiveID(call(UnitCreatureID, "target"))
-    if not id then
-        local guid = text(call(UnitGUID, "target"))
-        id = guid and tonumber(guid:match("^Creature%-%d+%-%d+%-%d+%-%d+%-(%d+)%-"))
-    end
-    if id then
-        if knownBosses[id] then return true end
-        -- Loaded encounter data identifies bosses before boss unit tokens exist.
-        if type(DBM) == "table" then return readable(call(DBM.GetModByCreatureId, DBM, id)) end
-    end
+local function targetIsHostile()
+    local reaction = K.Number(call(UnitReaction, "target", "player"))
+    if reaction and reaction >= 1 and reaction <= 8 then return reaction <= 3 end
+    local enemy = flag(call(UnitIsEnemy, "player", "target"))
+    if enemy ~= nil then return enemy end
+    return flag(call(UnitCanAttack, "player", "target")) == true
+end
+
+local function targetLevelEligible()
+    local level = K.Number(call(UnitLevel, "target")) or K.Number(call(UnitEffectiveLevel, "target"))
+    return level == 63 or level == -1
 end
 
 function M:Mode()
-    if not flag(call(UnitExists, "target")) or flag(call(UnitIsPlayer, "target")) ~= false
-        or flag(call(UnitPlayerControlled, "target")) or not flag(call(UnitCanAttack, "player", "target"))
+    if not flag(call(UnitExists, "target")) or flag(call(UnitIsPlayer, "target"))
+        or flag(call(UnitPlayerControlled, "target")) or not targetIsHostile() or not targetLevelEligible()
         or flag(call(UnitIsDeadOrGhost, "target")) or K.PlayerIsDead() then return end
     local undead, db = targetIsUndead(), K.db.undeadGear
-    if undead == true and db.suggest and targetIsBoss() then return "suggest" end
+    if undead == true and db.suggest then return "suggest" end
     if undead == false and db.warn then return "warn" end
 end
 
@@ -229,7 +221,7 @@ function M:Show(mode, lines)
     local frame = self.frame
     local target = text(call(UnitName, "target"))
     local suggest = mode == "suggest"
-    local title = suggest and L["亡灵首领 · 可换装备"] or L["非亡灵目标 · 亡灵加成不生效"]
+    local title = suggest and L["亡灵目标 · 可换装备"] or L["非亡灵目标 · 亡灵加成不生效"]
     frame.title:SetText(target and (title.." · "..target) or title)
     if suggest then
         frame.title:SetTextColor(.99, .81, .46)
@@ -255,20 +247,29 @@ function M:Refresh()
     local suggest = mode == "suggest"
     local ids = suggest and self:BagItems() or equipped
     local level = positiveID(call(UnitLevel, "player"))
-    local lines = {}
+    local lines, seen = {}, {}
     self.waiting = {}
-    for _,id in ipairs(ids) do
-        if not suggest or not worn[id] then
-            local item = self:ReadItem(id)
-            if item == nil then
-                self.waiting[id] = true
-                if not self.requested[id] then
-                    self.requested[id] = true
-                    call(C_Item and C_Item.RequestLoadItemDataByID, id)
-                end
-            elseif item and ((suggest and (not item.minLevel or not level or level >= item.minLevel))
-                or (not suggest and item.onlyUndead)) then
-                lines[#lines+1] = "|T"..item.icon..":17:17:0:0:64:64:5:59:5:59|t  "..item.name
+    local function add(id)
+        if seen[id] or suggest and worn[id] then return end
+        seen[id] = true
+        local item = self:ReadItem(id)
+        if item == nil then
+            self.waiting[id] = true
+            if not self.requested[id] then
+                self.requested[id] = true
+                call(C_Item and C_Item.RequestLoadItemDataByID, id)
+            end
+        elseif item and ((suggest and (not item.minLevel or not level or level >= item.minLevel))
+            or (not suggest and item.onlyUndead)) then
+            lines[#lines+1] = "|T"..item.icon..":17:17:0:0:64:64:5:59:5:59|t  "..item.name
+        end
+    end
+    for _,id in ipairs(ids) do add(id) end
+    if suggest then
+        local itemCount = C_Item and C_Item.GetItemCount or GetItemCount
+        for id in pairs(knownUndeadGear) do
+            if not seen[id] and not worn[id] and positiveID(call(itemCount, id, false, false, false, false)) then
+                add(id)
             end
         end
     end
@@ -282,6 +283,7 @@ function M:OnEvent(event, itemID)
         if event == "PLAYER_ENTERING_WORLD" then self.bags = nil; self.requested = {} end
         K:CancelAfter(refreshKey)
         self:Refresh()
+        K:After(refreshKey, .15, function() self:Refresh() end)
         return
     end
     if event == "BAG_UPDATE_DELAYED" then self.bags = nil end
@@ -307,6 +309,8 @@ function M:Apply()
     end
     for _,event in ipairs(events) do pcall(self.events.RegisterEvent, self.events, event) end
     pcall(self.events.RegisterUnitEvent, self.events, "UNIT_FLAGS", "target")
+    pcall(self.events.RegisterUnitEvent, self.events, "UNIT_LEVEL", "target")
+    pcall(self.events.RegisterUnitEvent, self.events, "UNIT_FACTION", "target")
     self:Refresh()
 end
 

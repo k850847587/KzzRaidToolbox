@@ -481,12 +481,12 @@ function U:BuildEquipmentMonitor(parent)
     local function apply() K.Trinkets:Apply();refresh() end
     local undead=K.db.undeadGear
     self:Section(options,L["亡灵装备提醒"])
-    self:Check(options,L["选中亡灵首领时提示可换装备"],function() return undead.suggest end,
+    self:Check(options,L["选中 63 级或 ?? 级亡灵敌人时提示可换装备"],function() return undead.suggest end,
         function(value) undead.suggest=value;K.UndeadGear:Apply() end,
         L["列出背包中带对亡灵战斗加成的装备。点提示可关闭本次提醒。"])
-    self:Check(options,L["单亡灵装备遇到非亡灵时提醒"],function() return undead.warn end,
+    self:Check(options,L["单亡灵装备遇到 63 级或 ?? 级非亡灵敌人时提醒"],function() return undead.warn end,
         function(value) undead.warn=value;K.UndeadGear:Apply() end,
-        L["选中非亡灵怪物时，列出已装备且战斗加成只针对亡灵的装备。点提示可关闭本次提醒。"])
+        L["选中 63 级或 ?? 级非亡灵敌人时，列出已装备且战斗加成只针对亡灵的装备。点提示可关闭本次提醒。"])
     self:Section(options,L["监控开关"])
     self:Check(options,L["启用装备监控"],function() return K.db.trinkets.procEnabled end,
         function(v) K.db.trinkets.procEnabled=v;apply() end)
@@ -526,6 +526,8 @@ function U:BuildTrinketIcons(parent)
     local function apply() K.Trinkets:Apply() end
     self:Range(parent,L["图标大小"],function() return K.db.trinkets.size end,
         function(v) K.db.trinkets.size=v;apply() end,16,100)
+    self:Range(parent,L["待换图标大小（%）"],function() return K.db.trinkets.swapBadgeScale end,
+        function(v) K.db.trinkets.swapBadgeScale=v;K.TrinketSwap:RefreshDisplay() end,40,100)
     self:Range(parent,L["图标间隔"],function() return K.db.trinkets.spacing end,
         function(v) K.db.trinkets.spacing=v;apply() end,0,30)
     self:Choice(parent,L["图标增长方向"],directions,function() return K.db.trinkets.growth end,
@@ -578,7 +580,7 @@ function U:BuildTrinketSwap(parent)
     self:Section(parent, L["鼠标指向更换"])
     self:Check(parent, L["启用鼠标指向更换"], function() return db.manual end,
         function(value) db.manual = value; swap:Apply() end)
-    self:Paragraph(parent, L["左键使用当前饰品。悬停监控图标可点选替换饰品，背包和角色栏也可用快捷键。待换饰品显示在对应图标左上角，右键主图标可取消手动排队。"])
+    self:Paragraph(parent, L["左键使用当前饰品。悬停监控图标可点选替换饰品，背包和角色栏也可用快捷键。待换饰品以白框和「换」字显示在对应图标旁，右键主图标可取消手动排队。"])
     self:Choice(parent, L["悬停替换列表方向"], {{key="UP",name=L["向上"]},{key="DOWN",name=L["向下"]}},
         function() return db.pickerDirection end, function(value)
             db.pickerDirection = value

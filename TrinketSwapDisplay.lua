@@ -19,39 +19,25 @@ local function addItemTooltip(id, name)
     end
 end
 
-function S:AnchorTooltip(owner)
-    local picker = self.picker
-    if not picker or not picker.owner or not picker:IsShown()
-        or (owner ~= picker.owner and owner:GetParent() ~= picker) then
-        GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
-        return
-    end
-
-    GameTooltip:SetOwner(owner, "ANCHOR_NONE")
-    GameTooltip:ClearAllPoints()
-    local right = picker:GetRight()
-    if right and UIParent:GetWidth() - right < (picker:GetLeft() or 0) then
-        GameTooltip:SetPoint("TOPRIGHT", picker, "TOPLEFT", -5, 0)
-    else
-        GameTooltip:SetPoint("TOPLEFT", picker, "TOPRIGHT", 5, 0)
-    end
+local function swapLabel(frame, point)
+    local label = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    label:SetPoint(point, 0, point == "BOTTOM" and 2 or 0)
+    label:SetText(L["换"])
+    label:SetTextColor(1, 1, 1, 1)
+    return label
 end
 
-function S:ShowReplacementTooltip(icon)
-    self:AnchorTooltip(icon)
-    addItemTooltip(icon.itemID, icon.itemName)
-    if #self.picker.entries > columns * visibleRows then
-        GameTooltip:AddLine(L["滚轮查看更多饰品"], .72, .72, .72)
-    end
-    GameTooltip:Show()
+local function sizeLabel(label, size)
+    local ratio = K.locale == "enUS" and .28 or .50
+    local fontSize = math.max(6, math.min(20, math.floor(size * ratio + .5)))
+    label:SetFont(GameFontNormal:GetFont(), fontSize, "OUTLINE")
 end
 
 function S:ClosePicker()
     local picker = self.picker
     if not picker or not picker.owner then return end
     K:CancelAfter(pickerTimer)
-    hideTooltip(picker.hovered)
-    picker.hovered, picker.owner = nil, nil
+    picker.owner = nil
     picker:Hide()
 end
 
@@ -109,16 +95,7 @@ function S:CreatePicker()
             if owner and icon.itemID and self:RequestItem(owner.slot, icon.itemID) then self:ClosePicker() end
         end)
         button:SetScript("OnMouseWheel", scroll)
-        button:SetScript("OnEnter", function(icon)
-            if not icon.itemID then return end
-            picker.hovered = icon
-            self:ShowReplacementTooltip(icon)
-        end)
-        button:SetScript("OnLeave", function(icon)
-            hideTooltip(icon)
-            if picker.hovered == icon then picker.hovered = nil end
-            self:CheckPickerHover()
-        end)
+        button:SetScript("OnLeave", function() self:CheckPickerHover() end)
         picker.icons[index] = button
     end
 end
@@ -128,22 +105,11 @@ function S:LayoutPicker()
     local count = #picker.entries
     local rows, width = math.min(visibleRows, math.ceil(count / columns)), math.min(columns, count)
     picker:SetSize(2 * padding + width * (iconSize + gap) - gap, 2 * padding + rows * (iconSize + gap) - gap)
-    local hovered = picker.hovered
-    local previousItem = hovered and hovered.itemID
     for index, button in ipairs(picker.icons) do
         local entry = picker.entries[picker.row * columns + index]
         button.itemID = entry and entry.value
-        button.itemName = entry and entry.name
         if entry then button.icon:SetTexture(self:ItemTexture(entry.value)) end
         button:SetShown(entry ~= nil)
-    end
-    if hovered and hovered == picker.hovered and previousItem ~= hovered.itemID then
-        if not hovered.itemID then
-            hideTooltip(hovered)
-            picker.hovered = nil
-        elseif GameTooltip:IsOwned(hovered) then
-            self:ShowReplacementTooltip(hovered)
-        end
     end
 end
 
@@ -184,20 +150,44 @@ function S:OpenPicker(owner)
     self:RefreshPicker()
 end
 
+function S:LayoutMonitorBadge(button)
+    local badge = button.swapBadge
+    if not badge or InCombatLockdown() then return end
+    local db = K.db.trinkets
+    local mainSize = math.floor(K.Clamp(db.size, 16, 100) + .5)
+    local size = math.max(16, math.floor(mainSize * K.Clamp(db.swapBadgeScale, 40, 100) / 100 + .5))
+    if badge.layoutSize ~= size then
+        badge:SetSize(size, size)
+        sizeLabel(badge.label, size)
+        badge.layoutSize = size
+    end
+    local vertical = db.growth == "UP" or db.growth == "DOWN"
+    if badge.vertical ~= vertical then
+        badge:ClearAllPoints()
+        if vertical then
+            badge:SetPoint("TOPRIGHT", button, "TOPLEFT", -2, 0)
+        else
+            badge:SetPoint("BOTTOMLEFT", button, "TOPLEFT", 0, 2)
+        end
+        badge.vertical = vertical
+    end
+end
+
 function S:AttachMonitor(button)
     local badge = CreateFrame("Frame", nil, button, "BackdropTemplate")
-    badge:SetPoint("TOPLEFT", button, "TOPLEFT", 1, -1)
-    badge:SetSize(9, 9)
     badge:SetBackdrop(border)
     badge:SetBackdropColor(0, 0, 0, 1)
-    badge:SetBackdropBorderColor(0, 0, 0, 1)
+    badge:SetBackdropBorderColor(1, 1, 1, 1)
     badge:SetFrameLevel(button:GetFrameLevel() + 15)
     badge:EnableMouse(false)
     badge.icon = badge:CreateTexture(nil, "ARTWORK")
     badge.icon:SetPoint("TOPLEFT", 1, -1)
     badge.icon:SetPoint("BOTTOMRIGHT", -1, 1)
+    badge.icon:SetTexCoord(.075, .925, .075, .925)
+    badge.label = swapLabel(badge, "BOTTOM")
     badge:Hide()
     button.swapBadge = badge
+    self:LayoutMonitorBadge(button)
 
     button:HookScript("OnLeave", function() self:CheckPickerHover() end)
     button:HookScript("OnShow", function() self:RefreshDisplay() end)
@@ -223,11 +213,13 @@ function S:CreateQueueDisplay()
         button:SetSize(36, 36)
         button:SetBackdrop(border)
         button:SetBackdropColor(0, 0, 0, .8)
-        button:SetBackdropBorderColor(unpack(K.theme.accent))
+        button:SetBackdropBorderColor(1, 1, 1, 1)
         button.icon = button:CreateTexture(nil, "ARTWORK")
         button.icon:SetPoint("TOPLEFT", 2, -2)
         button.icon:SetPoint("BOTTOMRIGHT", -2, 2)
         button.icon:SetTexCoord(.075, .925, .075, .925)
+        button.swapLabel = swapLabel(button, "CENTER")
+        sizeLabel(button.swapLabel, 36)
         local number = button:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
         number:SetPoint("BOTTOMRIGHT", -3, 3)
         number:SetText(slot - 12)
@@ -262,6 +254,7 @@ function S:RefreshDisplay()
         local badge = monitor and monitor.swapBadge
         local onMonitor = badge and monitor:IsVisible()
         if badge then
+            self:LayoutMonitorBadge(monitor)
             if target and onMonitor then badge.icon:SetTexture(self:ItemTexture(target)) end
             badge:SetShown(target ~= nil and onMonitor == true)
         end

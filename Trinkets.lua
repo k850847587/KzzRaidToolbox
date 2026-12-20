@@ -127,10 +127,6 @@ function M:Layout()
             local texture=call(GetInventoryItemTexture,"player",slot)
             self:SetIcon(b,K.Plain(texture) and texture or 134400)
             b:SetSize(size,size);b.readyGlow:SetScale(size/K.EdgeGlow.canvasSize)
-            if b.swapBadge then
-                local badgeSize=math.max(6,math.min(10,math.floor(size*.23+.5)))
-                b.swapBadge:SetSize(badgeSize,badgeSize)
-            end
             K.TrinketAuras:Configure(b,rule,size,true)
         else
             self:SetReady(b,false)
