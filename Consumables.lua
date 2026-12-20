@@ -107,8 +107,7 @@ function M:Weapons(coating)
     local rows={}
     local level=number(call(UnitLevel,"player")) or 0
     local imbue=coating and coating.spells
-    -- A missing oil or poison never makes a caster or rogue eligible for stones.
-    local useStones=not coating or imbue or coating==R.hunterOil
+    local useStones=R:UsesStones(coating)
     local choices={}
     if imbue then
         choices=self:ImbueChoices(imbue)

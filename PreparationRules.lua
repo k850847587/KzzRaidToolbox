@@ -154,13 +154,13 @@ function R:WeaponDrugs(profile,level,weapons)
     local C=K.ConsumableRules
     local oil=C:WeaponOil(profile)
     local plan=oil or C:WeaponPlan(profile)
-    if plan and plan.spells then return rows end
+    local useStones=C:UsesStones(C:WeaponButtonPlan(profile))
     local kinds={}
     for _,weapon in ipairs(weapons) do
         if C:WeaponFits(plan,weapon) then kinds[weapon.kind]=true end
     end
     if not next(kinds) then return rows end
-    if plan then
+    if plan and not plan.spells then
         local amount=profile.class=="ROGUE" and 20 or 1
         for _,family in ipairs(plan.families) do
             local highest=true
@@ -173,11 +173,19 @@ function R:WeaponDrugs(profile,level,weapons)
                 end
             end
         end
-    else
+    end
+    if useStones then
+        local regularStones=not plan or plan.spells
+        local amount=plan and plan.spells and 20 or 40
         for _,def in ipairs(C.stones) do
-            if checklistStones[def.ids[1]] and kinds[def.kind] and level>=def.level then
-                local row=monitoredItem(def.ids[1],def,L["武器涂抹"],40,true,5)
-                row.autoCoating=true
+            local id=def.ids[1]
+            local elemental=id==18262
+            if (elemental or regularStones and checklistStones[id])
+                and (def.kind=="both" or kinds[def.kind]) and level>=def.level then
+                local recommended=not plan and not elemental
+                local row=monitoredItem(id,def,L["武器涂抹"],amount,recommended,recommended and 5 or nil)
+                row.autoCoating=recommended
+                if #def.ids>1 then row.ids=def.ids end
                 rows[#rows+1]=row
             end
         end
@@ -319,9 +327,18 @@ function R:Role(profile)
     if mode=="spell" then return "caster" end
 end
 
+local function isEnhancement(profile)
+    return profile and profile.class=="SHAMAN" and profile.tree==2
+end
 function R:PotionKey(profile,role)
-    if role=="physical" and profile.class=="DRUID" and profile.tree==2 and not profile.bear then return "cat" end
+    if profile and role=="physical" then
+        if isEnhancement(profile) then return "enhancement" end
+        if profile.class=="DRUID" and profile.tree==2 and not profile.bear then return "cat" end
+    end
     return role
+end
+function R:GeneralKey(profile)
+    return isEnhancement(profile) and "enhancement" or "ANY"
 end
 
 function R:DefaultAmount(kind,def)

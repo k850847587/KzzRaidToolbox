@@ -1183,12 +1183,12 @@ function U:UpdatePreparationChoices(parent,kind)
     local M,R=K.Preparation,K.PreparationRules
     if not M or not R then return end
     local defs,key,empty={},nil,nil
+    local profile,role=M:Context();local class=profile and profile.class
     if kind=="general" then
-        defs,key=M:GeneralDefs(),"ANY"
-        parent.summary:SetText(L["所有职业与天赋"])
+        defs,key=M:GeneralDefs(),R:GeneralKey(profile)
+        parent.summary:SetText(key=="ANY" and L["共享通用清单"] or M:Describe())
         empty=L["达到物品使用等级后可勾选。"]
     else
-        local profile,role=M:Context();local class=profile and profile.class
         parent.summary:SetText(M:Describe())
         key=kind=="materials" and class or R:PotionKey(profile,role)
         if kind=="materials" and class then defs=R:MaterialDefs(class)
@@ -1261,7 +1261,7 @@ local function buildPreparationDrugChoices(parent,kind,description)
     M:WatchDrugs(true);U:UpdatePreparationChoices(parent,kind)
 end
 function U:BuildPreparationGeneral(parent)
-    buildPreparationDrugChoices(parent,"general",L["勾选的通用药剂会列在职业材料之后，所有天赋共用这里的数量。"])
+    buildPreparationDrugChoices(parent,"general",L["勾选的通用药剂会列在职业材料之后。增强萨使用独立清单，其他天赋共享通用药剂的勾选和数量。"])
 end
 function U:BuildPreparationPotions(parent)
     buildPreparationDrugChoices(parent,"potions",L["勾选要备的药剂、食物和涂抹并填写数量，Auctionator 按这份清单计算缺口。武器涂抹按当前武器和天赋选取。武器战和狂暴战默认备沙漠肉丸子、冬泉火酒、猫鼬药剂、强效力量药剂和土狼兴奋剂。其他备选可按需勾选。有法力的坦克可按需勾选黑暗符文与恶魔符文。"])

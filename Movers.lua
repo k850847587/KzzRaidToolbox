@@ -336,9 +336,10 @@ function M:SampleModel(def)
         if #entries==start then note(profile.class and L["无已选职业材料"] or L["职业材料预览"]) end
         if rules then
             local general=owner and owner.GeneralDefs and owner:GeneralDefs() or rules:GeneralDefs(math.huge)
+            local generalKey=rules:GeneralKey(profile)
             local shown=false
             for _,definition in ipairs(general) do
-                if add(definition,"general","ANY",nil,not shown and definition.kind) then shown=true end
+                if add(definition,"general",generalKey,nil,not shown and definition.kind) then shown=true end
             end
         end
         local category

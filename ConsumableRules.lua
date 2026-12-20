@@ -148,6 +148,9 @@ function R:WeaponButtonPlan(profile)
     local plan=self:WeaponPlan(profile)
     return buttonPlans[plan] or plan
 end
+function R:UsesStones(plan)
+    return not plan or plan.spells~=nil or plan==self.hunterOil
+end
 function R:WeaponFits(plan,weapon)
     return weapon and (not plan or not plan.equipLocs or plan.equipLocs[weapon.equipLoc])
 end

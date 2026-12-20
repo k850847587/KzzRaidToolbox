@@ -155,8 +155,9 @@ function M:Entries(preview,auctionTargets)
     if waived then note(L["材料节约已生效"]) end
     if shown==0 and not waived then note(class and L["无已选职业材料"] or L["职业待识别"]) end
     shown=0
+    local generalKey=R:GeneralKey(profile)
     for _,def in ipairs(self:GeneralDefs()) do
-        if add(def,R:Setting("general","ANY",def),shown+1,shown==0 and def.kind) then shown=shown+1 end
+        if add(def,R:Setting("general",generalKey,def),shown+1,shown==0 and def.kind) then shown=shown+1 end
     end
     local category
     shown=0

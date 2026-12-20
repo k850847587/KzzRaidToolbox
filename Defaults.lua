@@ -53,6 +53,7 @@ local preset={
         ["columnGap"]=11,
         ["countGap"]=6,
         ["materials"]={["DRUID"]={[17026]={["amount"]=80,["enabled"]=true},[17038]={["amount"]=20,["enabled"]=true}}},
+        ["general"]={["enhancement"]={[12217]={["amount"]=20,["enabled"]=true}}},
         ["potions"]={
             -- Feral DPS checklist captured 2026-12-20.
             ["cat"]={
@@ -143,6 +144,19 @@ local preset={
                 [274274]={["amount"]=1,["enabled"]=false},
                 [274275]={["amount"]=1,["enabled"]=false},
                 [274276]={["amount"]=1,["enabled"]=false},
+            },
+            -- Enhancement raid supply targets from the requested checklist.
+            ["enhancement"]={
+                [9206]={["amount"]=20,["defaultAmount"]=40,["enabled"]=true,["monitorAdded"]=true},
+                [12820]={["amount"]=20,["defaultAmount"]=40,["enabled"]=true,["monitorAdded"]=true},
+                [13444]={["amount"]=20,["defaultAmount"]=20,["enabled"]=true},
+                [13452]={["amount"]=20,["defaultAmount"]=40,["enabled"]=true,["monitorAdded"]=true},
+                [13454]={["amount"]=20,["defaultAmount"]=40,["enabled"]=true,["monitorAdded"]=true},
+                [13512]={["amount"]=5,["defaultAmount"]=5,["enabled"]=true,["monitorAdded"]=true},
+                [20452]={["amount"]=20,["defaultAmount"]=40,["enabled"]=true,["monitorAdded"]=true},
+                [250329]={["amount"]=20,["defaultAmount"]=40,["enabled"]=true,["monitorAdded"]=true},
+                [250341]={["amount"]=20,["defaultAmount"]=40,["enabled"]=true,["monitorAdded"]=true},
+                [250943]={["amount"]=40,["defaultAmount"]=40,["enabled"]=false},
             },
             ["heal"]={
                 [8410]={["amount"]=1,["enabled"]=false,["monitorAdded"]=true},
