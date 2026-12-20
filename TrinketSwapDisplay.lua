@@ -37,6 +37,7 @@ function S:ClosePicker()
     local picker = self.picker
     if not picker or not picker.owner then return end
     K:CancelAfter(pickerTimer)
+    if picker.owner.pickerOutline then picker.owner.pickerOutline:Hide() end
     picker.owner = nil
     picker:Hide()
 end
@@ -86,9 +87,19 @@ function S:CreatePicker()
         button.icon = button:CreateTexture(nil, "ARTWORK")
         button.icon:SetAllPoints()
         button.icon:SetTexCoord(.075, .925, .075, .925)
-        local highlight = button:CreateTexture(nil, "HIGHLIGHT")
-        highlight:SetAllPoints()
-        highlight:SetColorTexture(1, .68, .72, .23)
+        for _,edge in ipairs({"TOP", "BOTTOM", "LEFT", "RIGHT"}) do
+            local highlight = button:CreateTexture(nil, "HIGHLIGHT")
+            highlight:SetColorTexture(1, 1, 1, 1)
+            if edge == "TOP" or edge == "BOTTOM" then
+                highlight:SetPoint(edge.."LEFT", button, edge.."LEFT")
+                highlight:SetPoint(edge.."RIGHT", button, edge.."RIGHT")
+                highlight:SetHeight(1)
+            else
+                highlight:SetPoint("TOP"..edge, button, "TOP"..edge)
+                highlight:SetPoint("BOTTOM"..edge, button, "BOTTOM"..edge)
+                highlight:SetWidth(1)
+            end
+        end
 
         button:SetScript("OnClick", function(icon)
             local owner = picker.owner
@@ -138,6 +149,7 @@ function S:RefreshPicker()
     else
         picker:SetPoint("TOPLEFT", owner, "BOTTOMLEFT", 0, -2)
     end
+    if owner.pickerOutline then owner.pickerOutline:Show() end
     picker:Show()
 end
 
@@ -161,16 +173,6 @@ function S:LayoutMonitorBadge(button)
         sizeLabel(badge.label, size)
         badge.layoutSize = size
     end
-    local vertical = db.growth == "UP" or db.growth == "DOWN"
-    if badge.vertical ~= vertical then
-        badge:ClearAllPoints()
-        if vertical then
-            badge:SetPoint("TOPRIGHT", button, "TOPLEFT", -2, 0)
-        else
-            badge:SetPoint("BOTTOMLEFT", button, "TOPLEFT", 0, 2)
-        end
-        badge.vertical = vertical
-    end
 end
 
 function S:AttachMonitor(button)
@@ -179,6 +181,7 @@ function S:AttachMonitor(button)
     badge:SetBackdropColor(0, 0, 0, 1)
     badge:SetBackdropBorderColor(1, 1, 1, 1)
     badge:SetFrameLevel(button:GetFrameLevel() + 15)
+    badge:SetPoint("TOPLEFT", button, "TOPLEFT")
     badge:EnableMouse(false)
     badge.icon = badge:CreateTexture(nil, "ARTWORK")
     badge.icon:SetPoint("TOPLEFT", 1, -1)
@@ -188,6 +191,15 @@ function S:AttachMonitor(button)
     badge:Hide()
     button.swapBadge = badge
     self:LayoutMonitorBadge(button)
+
+    local outline = CreateFrame("Frame", nil, button, "BackdropTemplate")
+    outline:SetAllPoints(button)
+    outline:SetFrameLevel(button:GetFrameLevel() + 16)
+    outline:SetBackdrop({edgeFile = K.media.solid, edgeSize = 1})
+    outline:SetBackdropBorderColor(1, 1, 1, 1)
+    outline:EnableMouse(false)
+    outline:Hide()
+    button.pickerOutline = outline
 
     button:HookScript("OnLeave", function() self:CheckPickerHover() end)
     button:HookScript("OnShow", function() self:RefreshDisplay() end)

@@ -4,13 +4,16 @@ local M = {items={}, waiting={}, requested={}}
 K.UndeadGear = M
 
 local refreshKey = "undead-gear-reminder"
+local retryKey = "undead-gear-target-retry"
 local events = {"PLAYER_ENTERING_WORLD", "PLAYER_TARGET_CHANGED", "PLAYER_EQUIPMENT_CHANGED",
     "BAG_UPDATE_DELAYED", "GET_ITEM_INFO_RECEIVED", "ITEM_DATA_LOAD_RESULT",
-    "INSTANCE_ENCOUNTER_ENGAGE_UNIT", "PLAYER_REGEN_ENABLED", "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST"}
+    "INSTANCE_ENCOUNTER_ENGAGE_UNIT", "ENCOUNTER_START", "ENCOUNTER_END", "ADDON_RESTRICTION_STATE_CHANGED",
+    "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST"}
 
 -- Verified gear whose combat effect is exclusively against undead.
 local knownUndeadGear = {
     [13209]={name=L["黎明之印"],icon="Interface\\Icons\\inv_misc_armorkit_18",onlyUndead=true},
+    [19812]={name=L["黎明符文"],icon="Interface\\Icons\\inv_misc_rune_06",onlyUndead=true},
 }
 
 local function call(fn, ...)
@@ -38,38 +41,45 @@ local function positiveID(value)
     if value and value > 0 then return value end
 end
 
-local function targetIsUndead()
+local function targetType()
     local name, creatureType = call(UnitCreatureType, "target")
     name = text(name)
     local lower = name and name:lower():match("^%s*(.-)%s*$")
-    if lower == "亡灵" or lower == "亡靈" or lower == "不死族" or lower == "不死生物" or lower == "undead" then return true end
+    if lower == "亡灵" or lower == "亡靈" or lower == "不死族" or lower == "不死生物" or lower == "undead" then return "undead" end
     local id = positiveID(creatureType)
-    if id and id ~= 10 then return id == 6 end
-    if not lower or lower == "" or lower == "未指定" or lower == "未分类" or lower == "未分類" or lower == "未知"
-        or lower == "not specified" or lower == "unknown" then return end
-    return false
+    if id then return id == 6 and "undead" or "other" end
+    if lower and lower ~= "" and lower ~= "未知" and lower ~= "unknown" then return "other" end
+    if not K.Plain(creatureType) then return "restricted", creatureType end
 end
 
 local function targetIsHostile()
+    local enemy = flag(call(UnitIsEnemy, "player", "target"))
+    if enemy == true then return true end
     local reaction = K.Number(call(UnitReaction, "target", "player"))
     if reaction and reaction >= 1 and reaction <= 8 then return reaction <= 3 end
-    local enemy = flag(call(UnitIsEnemy, "player", "target"))
     if enemy ~= nil then return enemy end
     return flag(call(UnitCanAttack, "player", "target")) == true
 end
 
 local function targetLevelEligible()
-    local level = K.Number(call(UnitLevel, "target")) or K.Number(call(UnitEffectiveLevel, "target"))
-    return level == 63 or level == -1
+    local level = K.Number(call(UnitLevel, "target"))
+    local effective = K.Number(call(UnitEffectiveLevel, "target"))
+    if level == 63 or level == -1 or effective == 63 or effective == -1 then return true end
+    if (not level or level == 0) and (not effective or effective == 0) then
+        return text(call(UnitClassification, "target")) == "worldboss"
+    end
+    return false
 end
 
 function M:Mode()
     if not flag(call(UnitExists, "target")) or flag(call(UnitIsPlayer, "target"))
         or flag(call(UnitPlayerControlled, "target")) or not targetIsHostile() or not targetLevelEligible()
         or flag(call(UnitIsDeadOrGhost, "target")) or K.PlayerIsDead() then return end
-    local undead, db = targetIsUndead(), K.db.undeadGear
-    if undead == true and db.suggest then return "suggest" end
-    if undead == false and db.warn then return "warn" end
+    local kind, nativeType = targetType()
+    local db = K.db.undeadGear
+    if kind == "undead" and db.suggest then return "suggest" end
+    if kind == "other" and db.warn then return "warn" end
+    if kind == "restricted" and (db.suggest or db.warn) then return kind, nativeType end
 end
 
 local undeadTerms = {"亡灵", "亡靈", "不死族", "不死生物", "undead"}
@@ -165,6 +175,13 @@ local function equippedItems()
             ids[#ids+1] = id
         end
     end
+    local isEquipped = C_Item and C_Item.IsEquippedItem or IsEquippedItem
+    for id in pairs(knownUndeadGear) do
+        if not seen[id] and flag(call(isEquipped, id)) then
+            seen[id] = true
+            ids[#ids+1] = id
+        end
+    end
     return ids, seen
 end
 
@@ -185,23 +202,13 @@ function M:BagItems()
     return ids
 end
 
-function M:Create()
-    if self.frame then return end
-    local frame = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
-    frame:SetFrameStrata("HIGH")
-    frame:SetPoint("TOP", UIParent, "TOP", 0, -186)
-    frame:SetWidth(380)
-    frame:SetClampedToScreen(true)
+local cardWidth = 380
+
+local function createCard(parent)
+    local frame = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+    frame:SetWidth(cardWidth)
     frame:SetBackdrop({bgFile=K.media.solid, edgeFile=K.media.solid, edgeSize=1})
     frame:SetBackdropColor(.04, .045, .055, .97)
-    frame:EnableMouse(true)
-    frame:SetScript("OnMouseUp", function(_, button)
-        if button == "LeftButton" then
-            self.dismissed = true
-            K:CancelAfter(refreshKey)
-            self:Hide()
-        end
-    end)
     frame.title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     frame.title:SetPoint("TOPLEFT", 12, -10)
     frame.title:SetPoint("TOPRIGHT", -12, -10)
@@ -213,13 +220,10 @@ function M:Create()
     frame.body:SetJustifyH("LEFT")
     frame.body:SetWordWrap(true)
     frame:Hide()
-    self.frame = frame
+    return frame
 end
 
-function M:Show(mode, lines)
-    self:Create()
-    local frame = self.frame
-    local target = text(call(UnitName, "target"))
+local function paintCard(frame, mode, lines, target)
     local suggest = mode == "suggest"
     local title = suggest and L["亡灵目标 · 可换装备"] or L["非亡灵目标 · 亡灵加成不生效"]
     frame.title:SetText(target and (title.." · "..target) or title)
@@ -231,24 +235,116 @@ function M:Show(mode, lines)
         frame:SetBackdropBorderColor(unpack(K.theme.accent))
     end
     frame.body:SetText(table.concat(lines, "\n"))
-    frame:SetHeight(46+math.max(#lines*20, frame.body:GetStringHeight()))
-    frame:Show()
+    local height = 46+math.max(#lines*20, K.Number(frame.body:GetStringHeight(), 0))
+    frame:SetHeight(height)
+    return height
+end
+
+function M:Dismiss()
+    self.dismissed = true
+    K:CancelAfter(refreshKey)
+    K:CancelAfter(retryKey)
+    self:Hide()
+end
+
+function M:Create()
+    if self.frame then return end
+    local frame = createCard(UIParent)
+    frame:SetFrameStrata("HIGH")
+    frame:SetPoint("TOP", UIParent, "TOP", 0, -186)
+    frame:SetClampedToScreen(true)
+    frame:EnableMouse(true)
+    frame:SetScript("OnMouseUp", function(_, button)
+        if button == "LeftButton" then self:Dismiss() end
+    end)
+    self.frame = frame
+end
+
+function M:Show(mode, lines)
+    if self.native then self.native.clip:Hide() end
+    self:Create()
+    paintCard(self.frame, mode, lines, text(call(UnitName, "target")))
+    self.frame:Show()
+end
+
+-- The Forever client can protect a target's creature type during an encounter.
+-- A native status bar selects the visible card without Lua reading the protected ID.
+function M:CreateRestricted()
+    local clip = CreateFrame("Frame", nil, UIParent)
+    clip:SetFrameStrata("HIGH")
+    clip:SetPoint("TOP", UIParent, "TOP", 0, -186)
+    clip:SetClipsChildren(true)
+    clip:EnableMouse(false)
+    clip:Hide()
+
+    local stride, lastType = cardWidth+4, 8
+    clip:SetWidth(stride)
+    local ruler = CreateFrame("StatusBar", nil, clip)
+    ruler:SetPoint("TOPRIGHT", clip, "TOPRIGHT")
+    ruler:SetSize(lastType*stride, 1)
+    ruler:SetStatusBarTexture(K.media.solid)
+    ruler:SetMinMaxValues(0, lastType)
+    ruler:SetReverseFill(true)
+    ruler:SetAlpha(0)
+    ruler:EnableMouse(false)
+
+    local cards = {}
+    for id=1,lastType do
+        cards[id] = createCard(clip)
+        cards[id]:EnableMouse(false)
+    end
+    self.native = {clip=clip, ruler=ruler, fill=ruler:GetStatusBarTexture(), cards=cards, stride=stride}
+
+    -- The viewport does not intercept clicks when the selected card is empty.
+    pcall(clip.RegisterEvent, clip, "GLOBAL_MOUSE_UP")
+    clip:SetScript("OnEvent", function(owner, _, button)
+        if button == "LeftButton" and owner:IsShown() and K.IsMouseOver(owner) then self:Dismiss() end
+    end)
+end
+
+function M:ShowRestricted(nativeType, suggestions, warnings)
+    if self.frame then self.frame:Hide() end
+    if #suggestions == 0 and #warnings == 0 then
+        if self.native then self.native.clip:Hide() end
+        return
+    end
+    if not self.native then self:CreateRestricted() end
+    local native = self.native
+    local target, height = text(call(UnitName, "target")), 0
+    for id, card in ipairs(native.cards) do
+        -- Undead is type 6. All supported types above 7 share the final card.
+        local mode = id == 6 and "suggest" or "warn"
+        local lines = mode == "suggest" and suggestions or warnings
+        if #lines == 0 then card:Hide()
+        else
+            card:ClearAllPoints()
+            card:SetPoint("TOPLEFT", native.clip, "TOPLEFT", 2, 0)
+            height = math.max(height, paintCard(card, mode, lines, target))
+            card:ClearAllPoints()
+            card:SetPoint("TOPLEFT", native.fill, "TOPLEFT", (id-1)*native.stride+2, 0)
+            card:Show()
+        end
+    end
+    native.clip:SetHeight(height)
+    local ok = pcall(native.ruler.SetValue, native.ruler, nativeType)
+    native.clip:SetShown(ok)
+end
+
+function M:HideDisplays()
+    if self.frame then self.frame:Hide() end
+    if self.native then self.native.clip:Hide() end
 end
 
 function M:Hide()
     self.waiting = {}
-    if self.frame then self.frame:Hide() end
+    self:HideDisplays()
 end
 
-function M:Refresh()
-    local mode = not self.dismissed and self:Mode()
-    if not mode then self:Hide(); return end
-    local equipped, worn = equippedItems()
+function M:GearLines(mode, equipped, worn)
     local suggest = mode == "suggest"
     local ids = suggest and self:BagItems() or equipped
     local level = positiveID(call(UnitLevel, "player"))
     local lines, seen = {}, {}
-    self.waiting = {}
     local function add(id)
         if seen[id] or suggest and worn[id] then return end
         seen[id] = true
@@ -273,17 +369,36 @@ function M:Refresh()
             end
         end
     end
+    return lines
+end
+
+function M:Refresh()
+    local mode, nativeType
+    if not self.dismissed then mode, nativeType = self:Mode() end
+    if not mode then self:Hide(); return end
+    local equipped, worn = equippedItems()
+    self.waiting = {}
+    if mode == "restricted" then
+        local db = K.db.undeadGear
+        local suggestions = db.suggest and self:GearLines("suggest", equipped, worn) or {}
+        local warnings = db.warn and self:GearLines("warn", equipped, worn) or {}
+        self:ShowRestricted(nativeType, suggestions, warnings)
+        return
+    end
+    local lines = self:GearLines(mode, equipped, worn)
     if #lines > 0 then self:Show(mode, lines)
-    elseif self.frame then self.frame:Hide() end
+    else self:HideDisplays() end
 end
 
 function M:OnEvent(event, itemID)
-    if event == "PLAYER_TARGET_CHANGED" or event == "PLAYER_ENTERING_WORLD" then
+    if event == "PLAYER_TARGET_CHANGED" or event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_EQUIPMENT_CHANGED" then
         self.dismissed = nil
         if event == "PLAYER_ENTERING_WORLD" then self.bags = nil; self.requested = {} end
+        if event == "PLAYER_EQUIPMENT_CHANGED" then self.bags = nil end
         K:CancelAfter(refreshKey)
         self:Refresh()
         K:After(refreshKey, .15, function() self:Refresh() end)
+        K:After(retryKey, .5, function() self:Refresh() end)
         return
     end
     if event == "BAG_UPDATE_DELAYED" then self.bags = nil end
@@ -299,6 +414,7 @@ function M:Apply()
     if not (db.suggest or db.warn) then
         if self.events then self.events:UnregisterAllEvents() end
         K:CancelAfter(refreshKey)
+        K:CancelAfter(retryKey)
         self.dismissed, self.bags = nil, nil
         self:Hide()
         return
@@ -311,6 +427,8 @@ function M:Apply()
     pcall(self.events.RegisterUnitEvent, self.events, "UNIT_FLAGS", "target")
     pcall(self.events.RegisterUnitEvent, self.events, "UNIT_LEVEL", "target")
     pcall(self.events.RegisterUnitEvent, self.events, "UNIT_FACTION", "target")
+    pcall(self.events.RegisterUnitEvent, self.events, "UNIT_NAME_UPDATE", "target")
+    pcall(self.events.RegisterUnitEvent, self.events, "UNIT_CLASSIFICATION_CHANGED", "target")
     self:Refresh()
 end
 

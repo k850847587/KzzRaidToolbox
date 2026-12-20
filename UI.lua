@@ -580,7 +580,7 @@ function U:BuildTrinketSwap(parent)
     self:Section(parent, L["鼠标指向更换"])
     self:Check(parent, L["启用鼠标指向更换"], function() return db.manual end,
         function(value) db.manual = value; swap:Apply() end)
-    self:Paragraph(parent, L["左键使用当前饰品。悬停监控图标可点选替换饰品，背包和角色栏也可用快捷键。待换饰品以白框和「换」字显示在对应图标旁，右键主图标可取消手动排队。"])
+    self:Paragraph(parent, L["左键使用当前饰品。悬停监控图标可点选替换饰品，白框标出当前栏位和指向的候选饰品。背包和角色栏也可用快捷键。待换饰品以白框和「换」字显示在对应图标内部左上角，右键主图标可取消手动排队。"])
     self:Choice(parent, L["悬停替换列表方向"], {{key="UP",name=L["向上"]},{key="DOWN",name=L["向下"]}},
         function() return db.pickerDirection end, function(value)
             db.pickerDirection = value
