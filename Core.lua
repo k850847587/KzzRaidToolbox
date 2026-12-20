@@ -1,7 +1,7 @@
 local addonName,K=...
 local L = K.L
 _G.KzzRaidToolbox=K
-K.name,K.version=addonName,"1.12.61"
+K.name,K.version=addonName,"1.12.62"
 K.teamBuffMaxPerLine=10
 K.theme={accent={233/255,99/255,115/255,1},hex="e96373"}
 K.icon="Interface\\AddOns\\KzzRaidToolbox\\Media\\KzzIcon"
@@ -186,6 +186,12 @@ K.frame:SetScript("OnEvent",function(_,event,...)
             potions.cat=K.Copy(potions.physical)
         end
         K.db=K.Merge(KzzRaidToolboxDB,K.defaults)
+        local checklist=K.db.preparation
+        if not checklist.catNaturalFlaskDefaultApplied then
+            -- Apply the revised feral DPS checklist selection once.
+            checklist.potions.cat[274274].enabled=true
+            checklist.catNaturalFlaskDefaultApplied=true
+        end
         local totems=K.db.totems
         if totems.missingGrowth==nil then totems.missingGrowth=totems.growth end
         local trinkets=K.db.trinkets

@@ -185,19 +185,12 @@ function R:WeaponDrugs(profile,level,weapons)
     return rows
 end
 
-local function regionalFlask(id,name,bonus)
-    return {id=id,name=name,kind=L["合剂"],level=55,amount=5,previousAmount=1,
-        note=L["耐力提高 30 点。海加尔山、海加尔峰和深穴内"]..bonus}
-end
-local hitFlask=regionalFlask(274273,L["自然精准合剂"],L["额外提高 2% 命中几率"])
-local expertiseFlask=regionalFlask(274275,L["自然精确合剂"],L["攻击被躲闪或招架的几率额外降低 2%"])
-local hasteFlask=regionalFlask(274276,L["自然迅捷合剂"],L["额外提高 2% 急速"])
-local hitAndHaste={hitFlask,hasteFlask}
+local hitAndHaste={274273,274276}
 local regionalFlasks={
-    melee={hitFlask,expertiseFlask,hasteFlask},
+    melee={274273,274275,274276},
     ranged=hitAndHaste,spell=hitAndHaste,
-    heal={hasteFlask},
-    tank={hitFlask,expertiseFlask},
+    heal={274276},
+    tank={274273,274275},
 }
 
 local generalPotions={
@@ -286,7 +279,11 @@ function R:DrugDefs(profile,role,level,weapons,engineering)
                 add(monitoredItem(13511,wisdom,group.title,amount,false,previousAmount))
             end
             local mode=tank and "tank" or profile.autoMode or profile.mode
-            for _,def in ipairs(regionalFlasks[mode] or {}) do add(def) end
+            for _,itemID in ipairs(regionalFlasks[mode] or {}) do
+                local def=C.buffItems[itemID]
+                add({id=itemID,name=def.name,kind=group.title,level=def.level,amount=amount,
+                    previousAmount=previousAmount,note=def.effect})
+            end
         end
     end
     for _,def in ipairs(self:WeaponDrugs(profile,level,weapons)) do add(def) end

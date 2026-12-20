@@ -237,14 +237,19 @@ function M:PresetRows(area,name)
     for _,group in ipairs(R:BuffGroups(profile,natural)) do
         local preferredID=defaults and defaults[group.key]
         local row={key="preset-"..group.key,title=group.title,group=group,choices={},variants={}}
-        local boundChoices={}
+        local boundChoices,variantIDs={},{}
+        local function addVariant(id)
+            local def=R.buffItems[id]
+            local info=self:Item(id,def.name)
+            local choice={id=id,buffID=def.buffID,name=info.name,icon=info.icon or def.icon,
+                effect=def.effect,count=self:Count(id),covers=def.covers}
+            row.variants[#row.variants+1]=choice;variantIDs[id]=true
+            return choice
+        end
         for _,id in ipairs(group.ids) do
             local def=R.buffItems[id]
             if level>=def.level then
-                local info=self:Item(id,def.name)
-                local choice={id=id,buffID=def.buffID,name=info.name,icon=info.icon or def.icon,
-                    effect=def.effect,count=self:Count(id),covers=def.covers}
-                row.variants[#row.variants+1]=choice
+                local choice=addVariant(id)
                 if id==preferredID then row.fallback=choice end
                 local choiceKey=group.choiceFamilies and group.choiceFamilies[id]
                     or group.setsRoute and def.covers or group.distinctClicks and def.buffID
@@ -262,6 +267,11 @@ function M:PresetRows(area,name)
         row.fallback=row.fallback or row.variants[1]
         local first=row.choices[1] or row.choices[2] or row.fallback
         if first then
+            if group.key=="flask" then
+                for _,id in ipairs(R.flaskIDs) do
+                    if not variantIDs[id] then addVariant(id) end
+                end
+            end
             row.id,row.name,row.icon=first.id,first.name,first.icon
             rows[#rows+1]=row
         end
@@ -794,6 +804,8 @@ function M:Tooltip(b)
         GameTooltip:AddLine(row.title,1,.82,0)
         if state and state.variant then
             if state.eating then GameTooltip:AddLine(L["正在进食："]..state.variant.name,1,.82,0,true)
+            elseif row.group.key=="flask" then
+                GameTooltip:AddLine(L["当前效果 "]..state.variant.name.." · "..state.variant.effect,.3,1,.4,true)
             else GameTooltip:AddLine(L["当前效果 "]..state.variant.effect,.3,1,.4,true) end
         end
         local buttonLabels=row.group.buttonLabels

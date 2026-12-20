@@ -176,7 +176,12 @@ R.buffItems={
     [13512]={buffID=17628,level=50,name=L["超级能量合剂"],effect=L["法术伤害提高最多 150 点"],icon="Interface\\Icons\\inv_potion_41"},
     [13511]={buffID=17627,level=50,name=L["精炼智慧合剂"],effect=L["法力值上限提高 2000 点"],icon="Interface\\Icons\\inv_potion_97"},
     [13510]={buffID=17626,level=50,name=L["泰坦合剂"],effect=L["生命值上限提高 1200 点"],icon="Interface\\Icons\\inv_potion_62"},
+    [13513]={buffID=17629,level=50,name=L["多重抗性合剂"],effect=L["所有法术抗性提高 25 点"],icon=134828},
+    [13506]={buffID=17624,level=50,name=L["石化合剂"],effect=L["1 分钟内免疫攻击和法术，无法移动、攻击或施法"],icon=134806},
+    [274273]={buffID=1293740,level=55,name=L["自然精准合剂"],effect=L["耐力提高 30 点。海加尔山、海加尔峰和深穴内"]..L["额外提高 2% 命中几率"],icon=463902},
     [274274]={buffID=1293741,level=55,name=L["自然侵攻合剂"],effect=L["耐力提高 30 点，海加尔山、海加尔峰和深穴内另加 2% 暴击"],icon="Interface\\Icons\\inv_potionc_1"},
+    [274275]={buffID=1293742,level=55,name=L["自然精确合剂"],effect=L["耐力提高 30 点。海加尔山、海加尔峰和深穴内"]..L["攻击被躲闪或招架的几率额外降低 2%"],icon=463900},
+    [274276]={buffID=1293743,level=55,name=L["自然迅捷合剂"],effect=L["耐力提高 30 点。海加尔山、海加尔峰和深穴内"]..L["额外提高 2% 急速"],icon=463901},
     [13928]={eatSpellID=1249522,recoverySpellID=1131,buffID=1249523,level=35,name=L["烤鱿鱼"],effect=L["暴击几率提高 1%"],icon="Interface\\Icons\\inv_misc_fish_13"},
     [13933]={eatSpellID=1249516,recoverySpellID=1131,buffID=1249520,level=45,name=L["炖龙虾"],effect=L["法术伤害提高 28 点"],icon="Interface\\Icons\\inv_drink_17"},
     [250072]={eatSpellID=1248399,recoverySpellID=1131,buffID=1248420,level=45,name=L["迅击肉排"],effect=L["敏捷提高 20 点"],icon="Interface\\Icons\\inv_misc_food_49"},
@@ -220,6 +225,9 @@ R.buffItems={
     [13445]={buffID=11348,level=43,name=L["强效防御药剂"],effect=L["护甲提高 450"],icon="Interface\\Icons\\inv_potion_66"},
 }
 
+-- All flask auras are tracked across classes, specs and zones.
+R.flaskIDs={13510,13511,13512,13513,13506,274273,274274,274275,274276}
+
 R.primalBite={nodeID=104956,spellID=407995}
 R.shiftingPower={nodeID=113563,spellID=1322605}
 local function talentPurchased(config,talent)
@@ -248,14 +256,17 @@ function R:NaturalArea(name,uiMapID)
 end
 
 local manaBuff={key="mp5",title=L["五回"],ids={250341,20007},buttons=1}
+local natureFlaskFamilies={[274274]="physical",[13510]="physical",[13511]="mana"}
 local flasks={
     spell={key="flask",title=L["合剂"],ids={13512},buttons=1},
     heal={key="flask",title=L["合剂"],ids={13511},buttons=1},
     physical={key="flask",title=L["合剂"],ids={13510},buttons=1},
     nature={key="flask",title=L["合剂"],ids={274274,13510},buttons=1},
     catHunter={key="flask",title=L["合剂"],ids={13511,13510},buttons=2,checklistDefault=13510},
-    catHunterNature={key="flask",title=L["合剂"],ids={13511,13510,274274},buttons=2,checklistDefault=13510,
-        choiceFamilies={[274274]="physical",[13510]="physical",[13511]="mana"}},
+    hunterNature={key="flask",title=L["合剂"],ids={13511,13510,274274},buttons=2,checklistDefault=13510,
+        choiceFamilies=natureFlaskFamilies},
+    catNature={key="flask",title=L["合剂"],ids={274274,13511,13510},buttons=2,checklistDefault=274274,
+        choiceFamilies=natureFlaskFamilies},
     enhancement={key="flask",title=L["合剂"],ids={13512,13511},buttons=2,checklistDefault=13512},
 }
 local foods={
@@ -329,8 +340,11 @@ function R:BuffGroups(profile,natural,forChecklist)
         flask,food=flasks.spell,foods.spell
     elseif mode=="melee" or mode=="ranged" then
         flask=natural and flasks.nature or flasks.physical
-        if class=="HUNTER" or class=="DRUID" and tree==2 then
-            flask=natural and flasks.catHunterNature or flasks.catHunter
+        if class=="DRUID" and tree==2 then
+            flask=natural and flasks.catNature or flasks.catHunter
+            food=foods.agility
+        elseif class=="HUNTER" then
+            flask=natural and flasks.hunterNature or flasks.catHunter
             food=foods.agility
         elseif class=="ROGUE" then
             food=foods.agility
