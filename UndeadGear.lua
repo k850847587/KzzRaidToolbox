@@ -8,6 +8,13 @@ local events = {"PLAYER_ENTERING_WORLD", "PLAYER_TARGET_CHANGED", "PLAYER_EQUIPM
     "BAG_UPDATE_DELAYED", "GET_ITEM_INFO_RECEIVED", "ITEM_DATA_LOAD_RESULT",
     "INSTANCE_ENCOUNTER_ENGAGE_UNIT", "PLAYER_REGEN_ENABLED", "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST"}
 
+-- Forever encounter 3345, Gharalis the Abyssal, can be classified as elite.
+local knownBosses = {[250075]=true}
+-- Verified gear whose combat effect is exclusively against undead.
+local knownUndeadGear = {
+    [13209]={name=L["黎明之印"],icon="Interface\\Icons\\inv_misc_armorkit_18",onlyUndead=true},
+}
+
 local function call(fn, ...)
     if type(fn) ~= "function" then return end
     local ok, a, b, c, d, e = pcall(fn, ...)
@@ -52,14 +59,15 @@ local function targetIsBoss()
     for i=1,5 do
         if flag(call(UnitIsUnit, "target", "boss"..i)) then return true end
     end
-    -- DBM encounter data can also identify a dungeon boss before boss unit tokens exist.
-    if type(DBM) == "table" then
-        local id = positiveID(call(UnitCreatureID, "target"))
-        if not id then
-            local guid = text(call(UnitGUID, "target"))
-            id = guid and tonumber(guid:match("^Creature%-%d+%-%d+%-%d+%-%d+%-(%d+)%-"))
-        end
-        if id then return readable(call(DBM.GetModByCreatureId, DBM, id)) end
+    local id = positiveID(call(UnitCreatureID, "target"))
+    if not id then
+        local guid = text(call(UnitGUID, "target"))
+        id = guid and tonumber(guid:match("^Creature%-%d+%-%d+%-%d+%-%d+%-(%d+)%-"))
+    end
+    if id then
+        if knownBosses[id] then return true end
+        -- Loaded encounter data identifies bosses before boss unit tokens exist.
+        if type(DBM) == "table" then return readable(call(DBM.GetModByCreatureId, DBM, id)) end
     end
 end
 
@@ -125,27 +133,33 @@ function M:ReadItem(id)
     local known = self.items[id]
     if known ~= nil then return known end
 
+    local fixed = knownUndeadGear[id]
     local itemAPI = C_Item
     local dataID, _, _, location, icon = call(itemAPI and itemAPI.GetItemInfoInstant or GetItemInfoInstant, id)
-    if not positiveID(dataID) or not K.Plain(location) or type(location) ~= "string" then return end
-    if location == "" or location == "INVTYPE_NON_EQUIP_IGNORE" or location == "INVTYPE_BAG"
-        or location == "INVTYPE_QUIVER" or location == "INVTYPE_REAGENTBAG" then
-        self.items[id] = false
-        return false
-    end
-    if flag(call(itemAPI and itemAPI.IsItemDataCachedByID, id)) == false then return end
-    local data = call(C_TooltipInfo and C_TooltipInfo.GetItemByID, id)
-    local lines = readable(data) and data.lines
-    if not readable(lines) or #lines < 2 then return end
-    local undead, onlyUndead = self.Classify(lines)
-    if undead == nil then return end
-    if not undead then
-        self.items[id] = false
-        return false
+    local onlyUndead = fixed and fixed.onlyUndead
+    if not fixed then
+        if not positiveID(dataID) or not K.Plain(location) or type(location) ~= "string" then return end
+        if location == "" or location == "INVTYPE_NON_EQUIP_IGNORE" or location == "INVTYPE_BAG"
+            or location == "INVTYPE_QUIVER" or location == "INVTYPE_REAGENTBAG" then
+            self.items[id] = false
+            return false
+        end
+        if flag(call(itemAPI and itemAPI.IsItemDataCachedByID, id)) == false then return end
+        local data = call(C_TooltipInfo and C_TooltipInfo.GetItemByID, id)
+        local lines = readable(data) and data.lines
+        if not readable(lines) or #lines < 2 then return end
+        local undead
+        undead, onlyUndead = self.Classify(lines)
+        if undead == nil then return end
+        if not undead then
+            self.items[id] = false
+            return false
+        end
     end
     local name, _, _, _, minLevel = call(itemAPI and itemAPI.GetItemInfo or GetItemInfo, id)
-    local item = {name=text(name) or text(call(itemAPI and itemAPI.GetItemNameByID, id)) or (L["物品 "]..id),
-        icon=positiveID(icon) or 134400, minLevel=positiveID(minLevel), onlyUndead=onlyUndead}
+    local item = {name=text(name) or text(call(itemAPI and itemAPI.GetItemNameByID, id)) or (fixed and fixed.name) or (L["物品 "]..id),
+        icon=positiveID(icon) or (fixed and fixed.icon) or 134400,
+        minLevel=positiveID(minLevel), onlyUndead=onlyUndead}
     self.items[id] = item
     return item
 end
