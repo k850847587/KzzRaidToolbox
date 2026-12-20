@@ -188,6 +188,7 @@ R.buffItems={
     [21023]={eatSpellID=25660,recoverySpellID=25660,buffID=25661,level=45,name=L["迪尔格的超美味奇美拉肉片"],effect=L["耐力提高 25 点"],icon="Interface\\Icons\\inv_misc_food_65"},
     [250081]={eatSpellID=1248398,recoverySpellID=1131,buffID=1248406,level=45,name=L["蛤蜊扁面条"],effect=L["耐力提高 20 点"],icon="Interface\\Icons\\inv_misc_bowl_01"},
     [250068]={eatSpellID=1248398,recoverySpellID=1131,buffID=1248406,level=45,name=L["美味海龟肉汤"],effect=L["耐力提高 20 点"],icon="Interface\\Icons\\inv_misc_food_cooked_braisedturtle"},
+    [12217]={buffID=15852,level=25,name=L["龙息红椒"],effect=L["近战命中有几率喷吐火焰，持续 10 分钟"],icon="Interface\\Icons\\inv_drink_17"},
     [12820]={buffID=17038,level=45,name=L["冬泉火酒"],effect=L["近战攻击强度提高 35，体型增大"],icon="Interface\\Icons\\inv_potion_92"},
     [246948]={buffID=17038,level=45,name=L["提纯火酒"],effect=L["近战攻击强度提高 35，体型增大"],icon="Interface\\Icons\\inv_potion_92"},
     [12460]={buffID=16329,level=0,name=L["魂能之击"],effect=L["攻击强度提高 40"],icon="Interface\\Icons\\inv_misc_monsterscales_07"},
@@ -255,6 +256,7 @@ local flasks={
     catHunter={key="flask",title=L["合剂"],ids={13511,13510},buttons=2,checklistDefault=13510},
     catHunterNature={key="flask",title=L["合剂"],ids={13511,13510,274274},buttons=2,checklistDefault=13510,
         choiceFamilies={[274274]="physical",[13510]="physical",[13511]="mana"}},
+    enhancement={key="flask",title=L["合剂"],ids={13512,13511},buttons=2,checklistDefault=13512},
 }
 local foods={
     spell={key="food",title=L["食物"],ids={13928,13933},buttons=2},
@@ -284,6 +286,7 @@ local physicalElixirs={
     {key="agility",title=L["敏捷药剂"],ids={9187,250328,8949},buttons=2,elixir=true,attribute="agility"},
 }
 local spellPower={key="spellPower",title=L["法伤药剂"],ids={13454},buttons=1,elixir=true,checklistDefault=13454}
+local chili={key="chili",title=L["龙息红椒"],ids={12217},buttons=1,showMissing=false}
 local magicElixirs={
     {key="crit",title=L["暴击药剂"],ids={250338,250348,250337},buttons=2,elixir=true,setsRoute=true},
     {key="intellect",title=L["智力药剂"],ids={9179,250354},buttons=2,elixir=true,attribute="intellect"},
@@ -305,12 +308,13 @@ function R:IsTank(profile)
     return profile.bear==true or (class=="PALADIN" and tree==2) or (class=="WARRIOR" and tree==3)
 end
 
-function R:BuffGroups(profile,natural)
+function R:BuffGroups(profile,natural,forChecklist)
     local class=profile and profile.class
     if not class then return {} end
     local tree,mode=profile.tree,profile.autoMode or profile.mode
     local bear=profile.bear==true
     local tank=self:IsTank(profile)
+    local enhancement=class=="SHAMAN" and tree==2
     local groups={}
     if class~="WARRIOR" and class~="ROGUE" and not bear then
         groups[#groups+1]=manaBuff
@@ -330,14 +334,18 @@ function R:BuffGroups(profile,natural)
             food=foods.agility
         elseif class=="ROGUE" then
             food=foods.agility
-        elseif (class=="PALADIN" and tree==3) or self:WarriorDamageDefaults(profile)
-            or (class=="SHAMAN" and tree==2) then
+        elseif enhancement then
+            flask,food=flasks.enhancement,foods.strength
+        elseif (class=="PALADIN" and tree==3) or self:WarriorDamageDefaults(profile) then
             food=foods.strength
         end
     end
     if flask then groups[#groups+1]=flask end
     if food then groups[#groups+1]=food end
+    -- Chili has its own general checklist entry and does not replace normal food.
+    if not forChecklist and (tank or mode=="melee") then groups[#groups+1]=chili end
     if tank or mode=="melee" or mode=="ranged" then
+        if enhancement then groups[#groups+1]=spellPower end
         for _,group in ipairs(physicalElixirs) do groups[#groups+1]=group end
     elseif mode=="spell" or mode=="heal" then
         if mode=="spell" then groups[#groups+1]=spellPower end
@@ -379,7 +387,7 @@ do
         titleByKey[group.key]=group.title
         defaultIcons[#defaultIcons+1]={key="preset-"..group.key,title=group.title}
     end
-    addGroup(flasks.physical);addGroup(foods.spell);addGroup(spellPower)
+    addGroup(flasks.physical);addGroup(foods.spell);addGroup(chili);addGroup(spellPower)
     for _,group in ipairs(physicalElixirs) do addGroup(group) end
     for _,group in ipairs(magicElixirs) do addGroup(group) end
     addGroup(defense);addGroup(zanza)

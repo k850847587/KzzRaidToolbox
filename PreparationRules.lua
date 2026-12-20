@@ -203,6 +203,7 @@ local regionalFlasks={
 local generalPotions={
     {id=3387,name=L["有限无敌药水"],kind=L["通用药剂"],level=45,amount=5,note=L["免疫物理攻击 6 秒"]},
     {id=5634,name=L["自由行动药剂"],kind=L["通用药剂"],level=20,amount=5,note=L["免疫昏迷和移动限制 30 秒"]},
+    {id=12217,name=L["龙息红椒"],kind=L["通用药剂"],level=25,amount=20,note=L["近战命中有几率喷吐火焰，持续 10 分钟"]},
 }
 function R:GeneralDefs(level)
     local rows={}
@@ -254,7 +255,7 @@ function R:DrugDefs(profile,role,level,weapons,engineering)
     local feral=class=="DRUID" and profile.tree==2
     local warriorDefaults=C:WarriorDamageDefaults(profile)
     -- Keep regional alternatives available while preparing in town.
-    for _,group in ipairs(C:BuffGroups(profile,true)) do
+    for _,group in ipairs(C:BuffGroups(profile,true,true)) do
         local warriorChoice=warriorDefaults and warriorDefaults[group.key]
         local flask=group.key=="flask"
         local amount=group.preparationAmount or (flask and 5 or 40)
