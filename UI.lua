@@ -479,14 +479,6 @@ function U:BuildEquipmentMonitor(parent)
         if U.currentContent==parent then U.scroll:SyncScrollBar() end
     end
     local function apply() K.Trinkets:Apply();refresh() end
-    local undead=K.db.undeadGear
-    self:Section(options,L["亡灵装备提醒"])
-    self:Check(options,L["选中 63 级或 ?? 级亡灵敌人时提示可换装备"],function() return undead.suggest end,
-        function(value) undead.suggest=value;K.UndeadGear:Apply() end,
-        L["列出背包中带对亡灵战斗加成的装备。点提示可关闭本次提醒。"])
-    self:Check(options,L["单亡灵装备遇到 63 级或 ?? 级非亡灵敌人时提醒"],function() return undead.warn end,
-        function(value) undead.warn=value;K.UndeadGear:Apply() end,
-        L["选中 63 级或 ?? 级非亡灵敌人时，列出已装备且战斗加成只针对亡灵的装备。点提示可关闭本次提醒。"])
     self:Section(options,L["监控开关"])
     self:Check(options,L["启用装备监控"],function() return K.db.trinkets.procEnabled end,
         function(v) K.db.trinkets.procEnabled=v;apply() end)
@@ -1562,6 +1554,38 @@ function U:BuildDBMFullTimers(parent)
     self:BuildDBMPosition(parent, "dbmFullTimers", "DBMFullTimers")
 end
 
+local function gearOption(ui,parent,key,label)
+    local db=K.db.undeadGear
+    ui:Check(parent,label,function() return db[key] end,function(v)
+        db[key]=v
+        K.UndeadGear:Apply()
+    end)
+end
+function U:BuildGearGeneral(parent)
+    local db=K.db.undeadGear
+    self:Section(parent,"条件装备提醒")
+    self:Range(parent,"文字大小",function() return db.fontSize end,function(v)
+        db.fontSize=v
+        K.UndeadGear:Apply()
+    end,10,32)
+    self:Paragraph(parent,"在「UI 编辑」选择条件装备提醒，拖动预览或设置坐标，也可调整字号。点击提醒收起，条件或匹配装备变化时再次提示。")
+end
+function U:BuildGearTarget(parent)
+    self:Section(parent,"目标类型")
+    gearOption(self,parent,"target","启用目标类型提醒")
+    gearOption(self,parent,"suggest","列出身上和背包中匹配当前可攻击目标的装备")
+    gearOption(self,parent,"warn","63 级或 ?? 级非亡灵敌人提醒换下亡灵专用装备")
+    self:Paragraph(parent,"沿用原亡灵提醒设置。仅识别可读取的生物类型和明确针对该类型的战斗效果。")
+end
+function U:BuildGearArea(parent)
+    self:Section(parent,"区域加成")
+    local reason=K.UndeadGear:Dependency()
+    if reason then self:Paragraph(parent,reason);return end
+    gearOption(self,parent,"area","启用区域加成提醒")
+    gearOption(self,parent,"outputOnly","仅提示输出加成")
+    self:Paragraph(parent,"按 EUI 当前群系匹配身上和背包中的效果说明。输出筛选仅识别明确提高攻击强度或造成伤害的部分句式。关闭后也列出防御、治疗等群系效果。套装与触发效果请核对实际生效条件。")
+end
+
 function U:CreateEditor()
     local mover=K.Movers
     if mover.view then return end
@@ -1583,6 +1607,17 @@ function U:CreateEditor()
         row:SetHeight(26);row:SetPoint("TOPLEFT",18,-48-(index-1)*30)
         controls.rows[def.key]=row
     end
+    local function adjust(delta)
+        local db=K.db.undeadGear
+        db.fontSize=K.Clamp(db.fontSize+delta,10,32)
+        local entry=mover.entries.undeadGear
+        entry.model=mover:SampleModel(entry.def)
+        mover:Select("undeadGear")
+    end
+    controls.smaller=button(f,"字 −",50,function() adjust(-1) end)
+    controls.larger=button(f,"字 +",50,function() adjust(1) end)
+    controls.smaller:SetPoint("TOPLEFT",18,-coordinatesTop-110)
+    controls.larger:SetPoint("TOPRIGHT",-18,-coordinatesTop-110)
     local function field(label,x,y,width)
         local text=font(f,13);text:SetPoint("TOPLEFT",x,y);text:SetText(label)
         local box=CreateFrame("EditBox",nil,f,"BackdropTemplate")
@@ -1629,6 +1664,8 @@ end
 function U:RefreshEditor()
     if not self.editorControls then return end
     local c,mover=self.editorControls,K.Movers
+    c.smaller:SetShown(mover.selected=="undeadGear")
+    c.larger:SetShown(mover.selected=="undeadGear")
     if self.editorSelected~=mover.selected then
         c.x:ClearFocus();c.y:ClearFocus();self.editorSelected=mover.selected
     end
@@ -1651,6 +1688,10 @@ local pages={
         {key="display",name=L["显示设置"],build="BuildConsumables"},
         {key="potions",name=L["药剂选项"],build="BuildConsumableRules"},
         {key="order",name=L["图标排序"],build="BuildConsumableOrder"}}},
+    {key="undeadGear",name="条件装备提醒",description="目标类型与区域加成",tabs={
+        {key="general",name="通用",build="BuildGearGeneral"},
+        {key="target",name="目标类型",build="BuildGearTarget"},
+        {key="area",name="区域加成",build="BuildGearArea"}}},
     {key="trinkets",name=L["饰品监控"],description=L["可用提示、触发发光与冷却"],tabs={
         {key="monitor",name=L["监控设置"],build="BuildTrinkets"},
         {key="gear",name=L["装备监控"],build="BuildEquipmentMonitor"},

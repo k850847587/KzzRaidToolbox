@@ -13,6 +13,7 @@ M.definitions={
     {key="targetDebuffMitigation",title=L["目标 Debuff · 减伤"],module="TargetDebuffMitigation"},
     {key="threat",title=L["仇恨显示"],module="ThreatDisplay"},
     {key="cooldownAlerts",title=L["冷却就绪提示"],module="CooldownAlerts"},
+    {key="undeadGear",title="条件装备提醒",module="UndeadGear"},
     {key="combatTimer",title=L["战斗计时"],module="CombatTimer"},
     {key="preparation",title=L["副本材料药剂清单"],module="Preparation"},
 }
@@ -303,6 +304,10 @@ function M:SampleModel(def)
         local second=row("+1.2k",small,r and {r,g,b,1} or yellow);second.center=true
         second.font=owner and owner.small and sampleText(call(owner.small.GetFont,owner.small))
         width=math.max(100,big*2.5,second.width);first.width,second.width=width,width
+    elseif def.key=="undeadGear" then
+        local size=K.Clamp(db.fontSize,10,32)
+        row("条件装备提醒 · 点击收起",size,K.theme.accent)
+        row("背包 · 黎明之印  亡灵 · 对亡灵的攻击强度提高78点",size)
     elseif def.key=="combatTimer" then
         local first=row(db.format=="HMS" and "00:01:23" or "01:23",K.Clamp(db.fontSize,10,60),db.color)
         first.center=true;first.flags=db.bold and "THICKOUTLINE" or "OUTLINE"

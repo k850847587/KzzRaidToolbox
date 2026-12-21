@@ -1,7 +1,7 @@
 local addonName,K=...
 local L = K.L
 _G.KzzRaidToolbox=K
-K.name,K.version=addonName,"1.12.68"
+K.name,K.version=addonName,"1.12.69"
 K.teamBuffMaxPerLine=10
 K.theme={accent={233/255,99/255,115/255,1},hex="e96373"}
 K.icon="Interface\\AddOns\\KzzRaidToolbox\\Media\\KzzIcon"
@@ -15,7 +15,7 @@ K.defaults={schema=1,minimap={shown=true,angle=245},window={},editor={texture="S
         point="LEFT",relative="CENTER",x=-335,y=170},
     frameBuffs={enabled=true,size=19},
     frameFocus={enabled=true},
-    undeadGear={suggest=true,warn=true},
+    undeadGear={target=true,suggest=true,warn=true,area=false,outputOnly=true,fontSize=16,point="CENTER",relative="CENTER",x=0,y=150,locked=true},
     consumables={enabled=true,weapons=true,potions=true,locked=true,size=31,fontSize=11,spacing=4,growth="RIGHT",
         areas={outdoor=false,party=true,raid=true,pvp=false},custom={},order={},splitRows=false,maxPerRow=4,rowGrowth="DOWN",point="LEFT",relative="CENTER",x=-377,y=72},
     targetDebuffs={enabled=true,combatOnly=true,showAll=false,locked=true,size=31,fontSize=10,spacing=3,growth="RIGHT",

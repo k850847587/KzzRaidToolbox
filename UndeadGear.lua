@@ -1,12 +1,12 @@
 local _, K = ...
 local L = K.L
-local M = {items={}, waiting={}, requested={}}
+local M = {requested={}}
 K.UndeadGear = M
 
 local refreshKey = "undead-gear-reminder"
 local retryKey = "undead-gear-target-retry"
 local events = {"PLAYER_ENTERING_WORLD", "PLAYER_TARGET_CHANGED", "PLAYER_EQUIPMENT_CHANGED",
-    "BAG_UPDATE_DELAYED", "GET_ITEM_INFO_RECEIVED", "ITEM_DATA_LOAD_RESULT",
+    "ZONE_CHANGED","ZONE_CHANGED_NEW_AREA","ZONE_CHANGED_INDOORS","TOOLTIP_DATA_UPDATE","BAG_UPDATE_DELAYED", "GET_ITEM_INFO_RECEIVED", "ITEM_DATA_LOAD_RESULT",
     "INSTANCE_ENCOUNTER_ENGAGE_UNIT", "ENCOUNTER_START", "ENCOUNTER_END", "ADDON_RESTRICTION_STATE_CHANGED",
     "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST"}
 
@@ -41,26 +41,6 @@ local function positiveID(value)
     if value and value > 0 then return value end
 end
 
-local function targetType()
-    local name, creatureType = call(UnitCreatureType, "target")
-    name = text(name)
-    local lower = name and name:lower():match("^%s*(.-)%s*$")
-    if lower == "亡灵" or lower == "亡靈" or lower == "不死族" or lower == "不死生物" or lower == "undead" then return "undead" end
-    local id = positiveID(creatureType)
-    if id then return id == 6 and "undead" or "other" end
-    if lower and lower ~= "" and lower ~= "未知" and lower ~= "unknown" then return "other" end
-    if not K.Plain(creatureType) then return "restricted", creatureType end
-end
-
-local function targetIsHostile()
-    local enemy = flag(call(UnitIsEnemy, "player", "target"))
-    if enemy == true then return true end
-    local reaction = K.Number(call(UnitReaction, "target", "player"))
-    if reaction and reaction >= 1 and reaction <= 8 then return reaction <= 3 end
-    if enemy ~= nil then return enemy end
-    return flag(call(UnitCanAttack, "player", "target")) == true
-end
-
 local function targetLevelEligible()
     local level = K.Number(call(UnitLevel, "target"))
     local effective = K.Number(call(UnitEffectiveLevel, "target"))
@@ -71,26 +51,9 @@ local function targetLevelEligible()
     return false
 end
 
-function M:Mode()
-    if not flag(call(UnitExists, "target")) or flag(call(UnitIsPlayer, "target"))
-        or flag(call(UnitPlayerControlled, "target")) or not targetIsHostile() or not targetLevelEligible()
-        or flag(call(UnitIsDeadOrGhost, "target")) or K.PlayerIsDead() then return end
-    local kind, nativeType = targetType()
-    local db = K.db.undeadGear
-    if kind == "undead" and db.suggest then return "suggest" end
-    if kind == "other" and db.warn then return "warn" end
-    if kind == "restricted" and (db.suggest or db.warn) then return kind, nativeType end
-end
-
-local undeadTerms = {"亡灵", "亡靈", "不死族", "不死生物", "undead"}
-local otherTypes = {"恶魔", "惡魔", "野兽", "野獸", "龙类", "龍類", "元素", "巨人", "人型", "人形",
-    "机械", "機械", "畸变", "畸變", "demon", "beast", "dragonkin", "elemental", "giant",
-    "humanoid", "mechanical", "aberration"}
 local combatTerms = {"攻击强度", "攻擊強度", "伤害", "傷害", "法术强度", "法術強度", "法術能量",
     "爆击", "爆擊", "暴击", "命中", "护甲", "護甲", "格挡", "格擋", "attack power", "damage",
     "spell power", "critical strike", "hit rating", "hit chance", "armor", "block", "dodge", "parry"}
-local relations = {"对", "對", "抗击", "抗擊", "战斗时", "戰鬥時", "作战时", "作戰時", "受到",
-    "against ", "fighting ", "attack ", "attacking ", " to ", " vs ", " from ", " targets"}
 local nonCombatTerms = {"经验", "經驗", "声望", "聲望", "experience", "reputation", "tracking", "追踪", "追蹤"}
 
 local function contains(value, terms)
@@ -109,327 +72,323 @@ local function effectLine(value, kind)
         or value:match("^%s*chance on hit%s*:")
 end
 
-function M.Classify(lines)
-    local undead, other = false, false
-    for _,line in ipairs(lines) do
-        if not readable(line) then return end
-        local value = text(line.leftText)
-        if not K.Plain(line.leftText) or not K.Plain(line.type) then return end
-        if value then
-            value = value:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("：", ":"):lower()
-            if effectLine(value, line.type) then
-                value = value:gsub("。", "\n"):gsub("；", "\n"):gsub("%.%s+", "\n"):gsub(";%s+", "\n")
-                for clause in value:gmatch("[^\r\n]+") do
-                    if contains(clause, combatTerms) and contains(clause, relations) and not contains(clause, nonCombatTerms) then
-                        undead = undead or contains(clause, undeadTerms)
-                        other = other or contains(clause, otherTypes)
+
+local kinds={
+    [1]={"野兽","野獸","beast"},[2]={"龙类","龍類","dragonkin"},
+    [3]={"恶魔","惡魔","demon"},[4]={"元素生物","元素","elemental"},
+    [5]={"巨人","giant"},[6]={"亡灵","亡靈","不死族","不死生物","undead"},
+    [7]={"人型生物","人形生物","humanoid"},[8]={"小动物","小動物","critter"},
+    [9]={"机械","機械","mechanical"},[15]={"畸变怪","畸變怪","aberration"},
+}
+local function target()
+    if flag(call(UnitExists,"target"))~=true or flag(call(UnitCanAttack,"player","target"))~=true
+        or flag(call(UnitIsPlayer,"target"))~=false or flag(call(UnitPlayerControlled,"target"))~=false
+        or flag(call(UnitIsDeadOrGhost,"target"))~=false then return end
+    local name,id=call(UnitCreatureType,"target")
+    if not K.Plain(name) or not K.Plain(id) then return end
+    name=text(name) and name:lower()
+    for n,words in pairs(kinds) do
+        for _,word in ipairs(words) do
+            if name==word then
+                if not id or id==n then return n,name end
+                return
+            end
+        end
+    end
+    if not name and kinds[id] then return id,kinds[id][1] end
+end
+
+-- EUI 10.2.2 BiomeGear localization keys. Geography stays entirely in EUI.
+local keys={
+    [9161]={"Forest","forest|grassland"},[9162]={"Marsh","marsh|swamp"},
+    [9163]={"Wasteland","wasteland"},[9097]={"Desert","desert"},
+    [9164]={"Snowy","snowy"},[9165]={"Mountain","mountainous"},
+    [9202]={"Haunted","haunted"},[9324]={"Cavern","cavern|underground"},
+    [9326]={"City","stronghold"},
+}
+function M:Dependency()
+    local e=EllesmereUI
+    local ns=e and e._ModuleNS and e._ModuleNS.EllesmereUIForeverEssentials
+    if not (ns and ns.CurrentBiomes and e.GameName and e._Biome and e._Biome.Get) then
+        return "请安装并启用 EUI 和 Forever 基础。"
+    end
+    if call(e._Biome.Get,"enabled")~=true then return "请在 EUI 的 Forever 基础启用「显示当前生物群系」。" end
+    return nil,ns
+end
+local function area()
+    local _,ns=M:Dependency()
+    local current,list=call(ns and ns.CurrentBiomes)
+    local groups,names={},{}
+    if readable(current) and readable(list) then
+        for i,b in ipairs(list) do
+            if flag(current[i]) and readable(b) and text(b.name) and positiveID(b.group) then
+                names[#names+1]=b.name
+                local key=keys[b.group]
+                if key then
+                    local token="BiomeText:"..key[1]
+                    local words=text(call(EllesmereUI.GameName,token))
+                    if words==token then words=key[2] end
+                    if words then
+                        for w in words:lower():gmatch("[^|]+") do groups[w]=b.name end
                     end
                 end
             end
         end
     end
-    return undead, undead and not other
+    return groups,table.concat(names,"、")
 end
 
-function M:ReadItem(id)
-    local known = self.items[id]
-    if known ~= nil then return known end
-
-    local fixed = knownUndeadGear[id]
-    local itemAPI = C_Item
-    local dataID, _, _, location, icon = call(itemAPI and itemAPI.GetItemInfoInstant or GetItemInfoInstant, id)
-    local onlyUndead = fixed and fixed.onlyUndead
-    if not fixed then
-        if not positiveID(dataID) or not K.Plain(location) or type(location) ~= "string" then return end
-        if location == "" or location == "INVTYPE_NON_EQUIP_IGNORE" or location == "INVTYPE_BAG"
-            or location == "INVTYPE_QUIVER" or location == "INVTYPE_REAGENTBAG" then
-            self.items[id] = false
-            return false
-        end
-        if flag(call(itemAPI and itemAPI.IsItemDataCachedByID, id)) == false then return end
-        local data = call(C_TooltipInfo and C_TooltipInfo.GetItemByID, id)
-        local lines = readable(data) and data.lines
-        if not readable(lines) or #lines < 2 then return end
-        local undead
-        undead, onlyUndead = self.Classify(lines)
-        if undead == nil then return end
-        if not undead then
-            self.items[id] = false
-            return false
-        end
-    end
-    local name, _, _, _, minLevel = call(itemAPI and itemAPI.GetItemInfo or GetItemInfo, id)
-    local item = {name=text(name) or text(call(itemAPI and itemAPI.GetItemNameByID, id)) or (fixed and fixed.name) or (L["物品 "]..id),
-        icon=positiveID(icon) or (fixed and fixed.icon) or 134400,
-        minLevel=positiveID(minLevel), onlyUndead=onlyUndead}
-    self.items[id] = item
-    return item
+local function output(s)
+    s=s:gsub("(%d) +","%1"):gsub(" +(%d)","%1")
+    -- Only explicit positive predicates. Reject ambiguous incoming modifiers.
+    if contains(s,{"受到","承受","受伤","降低","减少","减免","敌人造成","对你","对自身","对玩家",
+        "敌人的攻击强度","目标的攻击强度","taken","received","reduc","less damage","to you","by enemies"}) then return false end
+    return s:find("攻击强度提高") or s:find("攻击强度增加") or s:find("攻击强度%+%d") or s:find("%+%d+攻击强度")
+        or s:find("提高%d+点攻击强度") or s:find("增加%d+点攻击强度")
+        or s:find("造成的伤害提高") or s:find("造成的伤害增加")
+        or s:find("造成的物理伤害提高") or s:find("造成的法术伤害提高")
+        or s:find("increases? your attack power") or s:find("attack power is increased")
+        or s:find("increases? damage dealt") or s:find("damage dealt is increased")
+        or s:find("increases? the damage you deal")
 end
-
-local function equippedItems()
-    local ids, seen = {}, {}
-    for slot=1,19 do
-        local id = positiveID(call(GetInventoryItemID, "player", slot))
-        if id and not seen[id] then
-            seen[id] = true
-            ids[#ids+1] = id
-        end
-    end
-    local isEquipped = C_Item and C_Item.IsEquippedItem or IsEquippedItem
-    for id in pairs(knownUndeadGear) do
-        if not seen[id] and flag(call(isEquipped, id)) then
-            seen[id] = true
-            ids[#ids+1] = id
-        end
-    end
-    return ids, seen
-end
-
-function M:BagItems()
-    if self.bags then return self.bags end
-    local ids, seen = {}, {}
-    for bag=0,NUM_BAG_SLOTS or 4 do
-        local slots = K.Number(call(C_Container and C_Container.GetContainerNumSlots, bag), 0)
-        for slot=1,slots do
-            local id = positiveID(call(C_Container and C_Container.GetContainerItemID, bag, slot))
-            if id and not seen[id] then
-                seen[id] = true
-                ids[#ids+1] = id
+local function biomeMatch(s,groups,only)
+    for word,name in pairs(groups) do
+        local at=s:find(word,1,true)
+        if at then
+            local before,after=s:sub(1,at-1),s:sub(at+#word)
+            local english=word:match("^%a")
+            if not english or not (before:match("%a$") or after:match("^%a")) then
+                if not only then return name end
+                -- Restrict the benefit to the same condition. A second regional
+                -- predicate or an extra comma may introduce another effect.
+                local prefix=before:match("[^,]*$") or ""
+                if prefix:find("在") or prefix:find("in ") or word:find("^在") then
+                    local lead,tail=after:match("^([^,]*),(.*)$")
+                    if not lead then lead=after end
+                    if output(prefix) or (not contains(lead,{"在"," in "}) and output(lead)) then return name end
+                    if tail and (lead=="" or lead=="中" or lead=="时" or lead=="中时"
+                        or lead=="地区" or lead=="区域" or lead=="地区时" or lead=="区域时"
+                        or lead=="环境中" or lead==" areas") then
+                        local benefit=tail:match("^[^,]*")
+                        if not contains(benefit,{"在"," in ","如果","when ","while "}) and output(benefit) then return name end
+                    end
+                end
             end
         end
     end
-    self.bags = ids
-    return ids
 end
-
-local cardWidth = 380
-
-local function createCard(parent)
-    local frame = CreateFrame("Frame", nil, parent, "BackdropTemplate")
-    frame:SetWidth(cardWidth)
-    frame:SetBackdrop({bgFile=K.media.solid, edgeFile=K.media.solid, edgeSize=1})
-    frame:SetBackdropColor(.04, .045, .055, .97)
-    frame.title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    frame.title:SetPoint("TOPLEFT", 12, -10)
-    frame.title:SetPoint("TOPRIGHT", -12, -10)
-    frame.title:SetJustifyH("LEFT")
-    frame.title:SetWordWrap(false)
-    frame.body = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    frame.body:SetPoint("TOPLEFT", 12, -36)
-    frame.body:SetPoint("TOPRIGHT", -12, -36)
-    frame.body:SetJustifyH("LEFT")
-    frame.body:SetWordWrap(true)
-    frame:Hide()
-    return frame
-end
-
-local function paintCard(frame, mode, lines, target)
-    local suggest = mode == "suggest"
-    local title = suggest and L["亡灵目标 · 可换装备"] or L["非亡灵目标 · 亡灵加成不生效"]
-    frame.title:SetText(target and (title.." · "..target) or title)
-    if suggest then
-        frame.title:SetTextColor(.99, .81, .46)
-        frame:SetBackdropBorderColor(.61, .45, .25, 1)
-    else
-        frame.title:SetTextColor(unpack(K.theme.accent))
-        frame:SetBackdropBorderColor(unpack(K.theme.accent))
+local function versus(s,kind)
+    if not contains(s,combatTerms) or contains(s,nonCombatTerms) then return end
+    for _,w in ipairs(kinds[kind]) do
+        local term=w:match("^%a") and ("%f[%a]"..w.."s?%f[%A]") or w
+        local ambiguous=(w=="元素" and contains(s,{"元素伤害","元素抗性","元素法术"}))
+            or (w=="恶魔" and s:find("恶魔猎手")) or (w=="demon" and s:find("demon hunter"))
+        if not ambiguous and
+            (s:find("对"..term) or s:find("對"..term) or s:find("抗击"..term)
+            or s:find("与"..term..".-战斗") or s:find("来自"..term)
+            or s:find("against "..term) or s:find("fighting "..term)
+            or s:find(" to "..term) or s:find(" from "..term)
+            or s:find("、"..term) and s:find("对") or s:find("和"..term) and s:find("对")
+            or s:find("against .- and "..term)) then return true end
     end
-    frame.body:SetText(table.concat(lines, "\n"))
-    local height = 46+math.max(#lines*20, K.Number(frame.body:GetStringHeight(), 0))
-    frame:SetHeight(height)
-    return height
+end
+local function effect(s,t)
+    if effectLine(s,t) then return true end
+    for _,p in pairs({ITEM_SPELL_TRIGGER_ONEQUIP,ITEM_SPELL_TRIGGER_ONUSE,ITEM_SPELL_TRIGGER_ONPROC,
+        (ITEM_SET_BONUS or ""):gsub("%%s.*","")}) do
+        if type(p)=="string" and p~="" and s:sub(1,#p)==p:lower():gsub("：",":") then return true end
+    end
 end
 
-function M:Dismiss()
-    self.dismissed = true
-    K:CancelAfter(refreshKey)
-    K:CancelAfter(retryKey)
-    self:Hide()
+function M:Scan(kind,label,groups)
+    local db=K.db.undeadGear
+    local rows,seen={},{}
+    local level=positiveID(call(UnitLevel,"player"))
+    self.pending,self.dataIDs={},{}
+    local function waitForItem(id)
+        self.pending[id]=true
+        if not self.requested[id] then
+            self.requested[id]=true
+            call(C_Item.RequestLoadItemDataByID,id)
+        end
+    end
+    local function inspect(id,worn,bag,slot)
+        local fixed=knownUndeadGear[id]
+        if not fixed and not worn and not flag(call(C_Item.IsEquippableItem,id)) then
+            if flag(call(C_Item.IsItemDataCachedByID,id))==false then waitForItem(id) end
+            return
+        end
+        local info,_,_,_,min=call(C_Item.GetItemInfo,id)
+        if not worn and level and positiveID(min) and level<min then return end
+        local data
+        if worn then data=call(C_TooltipInfo.GetInventoryItem,"player",slot)
+        else data=call(C_TooltipInfo.GetBagItem,bag,slot) end
+        local lines=readable(data) and data.lines
+        if readable(data) and positiveID(data.dataInstanceID) then self.dataIDs[data.dataInstanceID]=true end
+        if not readable(lines) or not readable(lines[1]) then
+            waitForItem(id)
+            if not fixed then return end
+            lines={}
+        end
+        if lines[1] and not K.Plain(lines[1].leftText) then return end
+        local name=lines[1] and text(lines[1].leftText) or text(info) or fixed and fixed.name
+        if not name then return end
+        local function add(reason)
+            local row=(worn and "身上 · " or "背包 · ")..name.."  |cffffcf82"..reason.."|r"
+            if not seen[row] then rows[#rows+1]=row;seen[row]=true end
+        end
+        local undead,other,described=fixed~=nil,false,false
+        for i=2,#lines do
+            local line=lines[i]
+            if not readable(line) or not K.Plain(line.leftText) or not K.Plain(line.type) then return end
+            local raw=text(line.leftText)
+            if raw then
+                local value=raw:gsub("|c%x%x%x%x%x%x%x%x",""):gsub("|r",""):gsub("：",":")
+                if effect(value:lower(),line.type) then
+                    for clause in value:gsub("。","\n"):gsub("；","\n"):gsub("%.%s+","\n"):gmatch("[^\r\n;]+") do
+                        local s=clause:lower():gsub("，",",")
+                        if kind then
+                            for k in pairs(kinds) do
+                                if (k==kind or (worn and db.warn)) and versus(s,k) then
+                                    if k==6 then undead=true else other=true end
+                                    if k==kind and db.suggest then
+                                        described=true
+                                        add(label.." · "..clause)
+                                    end
+                                end
+                            end
+                        end
+                        local match=biomeMatch(s,groups,db.outputOnly)
+                        if match then add(match.." · "..clause) end
+                    end
+                end
+            end
+        end
+        if kind==6 and fixed and db.suggest and not described then add("亡灵专用 · #"..id) end
+        if kind and kind~=6 and db.warn and worn and undead and not other and targetLevelEligible() then
+            add("当前为"..label.."，亡灵专属加成不生效")
+        end
+    end
+    for slot=1,19 do
+        local id=positiveID(call(GetInventoryItemID,"player",slot))
+        if id then inspect(id,true,nil,slot) end
+    end
+    for bag=0,4 do
+        for slot=1,K.Number(call(C_Container.GetContainerNumSlots,bag),0) do
+            local id=positiveID(call(C_Container.GetContainerItemID,bag,slot))
+            if id then inspect(id,false,bag,slot) end
+        end
+    end
+    table.sort(rows)
+    return table.concat(rows,"\n")
 end
+
 
 function M:Create()
     if self.frame then return end
-    local frame = createCard(UIParent)
-    frame:SetFrameStrata("HIGH")
-    frame:SetPoint("TOP", UIParent, "TOP", 0, -186)
-    frame:SetClampedToScreen(true)
-    frame:EnableMouse(true)
-    frame:SetScript("OnMouseUp", function(_, button)
-        if button == "LeftButton" then self:Dismiss() end
+    local f=CreateFrame("Frame",nil,UIParent,"BackdropTemplate")
+    self.frame=f
+    f:SetSize(460,70)
+    f:SetFrameStrata("HIGH")
+    f:SetBackdrop({bgFile=K.media.solid,edgeFile=K.media.solid,edgeSize=1})
+    f:SetBackdropColor(.025,.028,.04,.95)
+    f:SetBackdropBorderColor(unpack(K.theme.accent))
+    local body=f:CreateFontString(nil,"OVERLAY","GameFontNormal")
+    self.body=body
+    body:SetPoint("TOPLEFT",12,-10)
+    body:SetJustifyH("LEFT")
+    body:SetTextColor(1,1,1)
+    body:SetWordWrap(true)
+    f:EnableMouse(true)
+    f:SetScript("OnMouseUp",function()
+        M.dismissed=M.signature
+        f:Hide()
     end)
-    self.frame = frame
+    f:Hide()
+    self.drag=K.Movers:Create(f,self,function() return K.db.undeadGear end,
+        "条件装备提醒","KzzConditionalGearMover",function() return K:CanConfigure() end)
+    self.drag:Position()
 end
-
-function M:Show(mode, lines)
-    if self.native then self.native.clip:Hide() end
-    self:Create()
-    paintCard(self.frame, mode, lines, text(call(UnitName, "target")))
+function M:ResetPosition()
+    local db=K.db.undeadGear
+    db.point,db.relative,db.x,db.y="CENTER","CENTER",0,150
+    self.drag:Position()
+end
+function M:Refresh()
+    local db=K.db.undeadGear
+    local kind,label
+    if db.target and (db.warn or db.suggest) then kind,label=target() end
+    local groups,names={},""
+    if db.area then groups,names=area() end
+    local context=(label or "").."|"..names
+    if names~="" then
+        context=context.."|"..(text(call(GetRealZoneText)) or "").."|"..(text(call(GetSubZoneText)) or "")
+    end
+    if self.context~=context then self.dismissed=nil;self.context=context end
+    if K.PlayerIsDead() or (not kind and not next(groups)) then self.frame:Hide();return end
+    local rows=self:Scan(kind,label,groups)
+    if rows=="" then
+        if not next(self.pending) then self.dismissed=nil end
+        self.frame:Hide()
+        return
+    end
+    self.signature=context.."\n"..rows
+    if self.signature==self.dismissed then self.frame:Hide();return end
+    self.dismissed=nil
+    local size=K.Clamp(db.fontSize,10,32)
+    local width=math.min(UIParent:GetWidth()-40,math.max(430,size*32))
+    self.body:SetFont(STANDARD_TEXT_FONT,size,"OUTLINE")
+    self.body:SetWidth(width-24)
+    self.body:SetText("|cffff879d条件装备提醒 · 点击收起|r"..(names~="" and "  "..names or "").."\n"..rows)
+    self.frame:SetSize(width,self.body:GetStringHeight()+22)
+    self.drag:Position()
     self.frame:Show()
 end
-
--- The Forever client can protect a target's creature type during an encounter.
--- A native status bar selects the visible card without Lua reading the protected ID.
-function M:CreateRestricted()
-    local clip = CreateFrame("Frame", nil, UIParent)
-    clip:SetFrameStrata("HIGH")
-    clip:SetPoint("TOP", UIParent, "TOP", 0, -186)
-    clip:SetClipsChildren(true)
-    clip:EnableMouse(false)
-    clip:Hide()
-
-    local stride, lastType = cardWidth+4, 8
-    clip:SetWidth(stride)
-    local ruler = CreateFrame("StatusBar", nil, clip)
-    ruler:SetPoint("TOPRIGHT", clip, "TOPRIGHT")
-    ruler:SetSize(lastType*stride, 1)
-    ruler:SetStatusBarTexture(K.media.solid)
-    ruler:SetMinMaxValues(0, lastType)
-    ruler:SetReverseFill(true)
-    ruler:SetAlpha(0)
-    ruler:EnableMouse(false)
-
-    local cards = {}
-    for id=1,lastType do
-        cards[id] = createCard(clip)
-        cards[id]:EnableMouse(false)
-    end
-    self.native = {clip=clip, ruler=ruler, fill=ruler:GetStatusBarTexture(), cards=cards, stride=stride}
-
-    -- The viewport does not intercept clicks when the selected card is empty.
-    pcall(clip.RegisterEvent, clip, "GLOBAL_MOUSE_UP")
-    clip:SetScript("OnEvent", function(owner, _, button)
-        if button == "LeftButton" and owner:IsShown() and K.IsMouseOver(owner) then self:Dismiss() end
-    end)
+function M:Schedule()
+    K:After(refreshKey,.12,function() M:Refresh() end)
 end
-
-function M:ShowRestricted(nativeType, suggestions, warnings)
-    if self.frame then self.frame:Hide() end
-    if #suggestions == 0 and #warnings == 0 then
-        if self.native then self.native.clip:Hide() end
-        return
+function M:OnEvent(event,id)
+    if event=="TOOLTIP_DATA_UPDATE" and not (positiveID(id) and self.dataIDs and self.dataIDs[id]) then return end
+    if event=="GET_ITEM_INFO_RECEIVED" or event=="ITEM_DATA_LOAD_RESULT" then
+        if not (positiveID(id) and self.pending and self.pending[id]) then return end
     end
-    if not self.native then self:CreateRestricted() end
-    local native = self.native
-    local target, height = text(call(UnitName, "target")), 0
-    for id, card in ipairs(native.cards) do
-        -- Undead is type 6. All supported types above 7 share the final card.
-        local mode = id == 6 and "suggest" or "warn"
-        local lines = mode == "suggest" and suggestions or warnings
-        if #lines == 0 then card:Hide()
-        else
-            card:ClearAllPoints()
-            card:SetPoint("TOPLEFT", native.clip, "TOPLEFT", 2, 0)
-            height = math.max(height, paintCard(card, mode, lines, target))
-            card:ClearAllPoints()
-            card:SetPoint("TOPLEFT", native.fill, "TOPLEFT", (id-1)*native.stride+2, 0)
-            card:Show()
-        end
+    if event=="BAG_UPDATE_DELAYED" or event=="PLAYER_EQUIPMENT_CHANGED" then self.requested={} end
+    if event=="PLAYER_TARGET_CHANGED" or event=="PLAYER_ENTERING_WORLD" then
+        K:After(retryKey,.6,function() M:Refresh() end)
     end
-    native.clip:SetHeight(height)
-    local ok = pcall(native.ruler.SetValue, native.ruler, nativeType)
-    native.clip:SetShown(ok)
+    self:Schedule()
 end
-
-function M:HideDisplays()
-    if self.frame then self.frame:Hide() end
-    if self.native then self.native.clip:Hide() end
-end
-
-function M:Hide()
-    self.waiting = {}
-    self:HideDisplays()
-end
-
-function M:GearLines(mode, equipped, worn)
-    local suggest = mode == "suggest"
-    local ids = suggest and self:BagItems() or equipped
-    local level = positiveID(call(UnitLevel, "player"))
-    local lines, seen = {}, {}
-    local function add(id)
-        if seen[id] or suggest and worn[id] then return end
-        seen[id] = true
-        local item = self:ReadItem(id)
-        if item == nil then
-            self.waiting[id] = true
-            if not self.requested[id] then
-                self.requested[id] = true
-                call(C_Item and C_Item.RequestLoadItemDataByID, id)
-            end
-        elseif item and ((suggest and (not item.minLevel or not level or level >= item.minLevel))
-            or (not suggest and item.onlyUndead)) then
-            lines[#lines+1] = "|T"..item.icon..":17:17:0:0:64:64:5:59:5:59|t  "..item.name
-        end
-    end
-    for _,id in ipairs(ids) do add(id) end
-    if suggest then
-        local itemCount = C_Item and C_Item.GetItemCount or GetItemCount
-        for id in pairs(knownUndeadGear) do
-            if not seen[id] and not worn[id] and positiveID(call(itemCount, id, false, false, false, false)) then
-                add(id)
-            end
-        end
-    end
-    return lines
-end
-
-function M:Refresh()
-    local mode, nativeType
-    if not self.dismissed then mode, nativeType = self:Mode() end
-    if not mode then self:Hide(); return end
-    local equipped, worn = equippedItems()
-    self.waiting = {}
-    if mode == "restricted" then
-        local db = K.db.undeadGear
-        local suggestions = db.suggest and self:GearLines("suggest", equipped, worn) or {}
-        local warnings = db.warn and self:GearLines("warn", equipped, worn) or {}
-        self:ShowRestricted(nativeType, suggestions, warnings)
-        return
-    end
-    local lines = self:GearLines(mode, equipped, worn)
-    if #lines > 0 then self:Show(mode, lines)
-    else self:HideDisplays() end
-end
-
-function M:OnEvent(event, itemID)
-    if event == "PLAYER_TARGET_CHANGED" or event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_EQUIPMENT_CHANGED" then
-        self.dismissed = nil
-        if event == "PLAYER_ENTERING_WORLD" then self.bags = nil; self.requested = {} end
-        if event == "PLAYER_EQUIPMENT_CHANGED" then self.bags = nil end
-        K:CancelAfter(refreshKey)
-        self:Refresh()
-        K:After(refreshKey, .15, function() self:Refresh() end)
-        K:After(retryKey, .5, function() self:Refresh() end)
-        return
-    end
-    if event == "BAG_UPDATE_DELAYED" then self.bags = nil end
-    if self.dismissed then return end
-    if event == "GET_ITEM_INFO_RECEIVED" or event == "ITEM_DATA_LOAD_RESULT" then
-        if not self.waiting[positiveID(itemID)] then return end
-    end
-    K:After(refreshKey, .05, function() self:Refresh() end)
-end
-
 function M:Apply()
-    local db = K.db.undeadGear
-    if not (db.suggest or db.warn) then
-        if self.events then self.events:UnregisterAllEvents() end
+    self:Create()
+    self.drag:Position()
+    local db=K.db.undeadGear
+    if not self.events then
+        self.events=CreateFrame("Frame")
+        self.events:SetScript("OnEvent",function(_,...) M:OnEvent(...) end)
+    end
+    self.events:UnregisterAllEvents()
+    self.events:SetScript("OnUpdate",nil)
+    if not (db.target and (db.suggest or db.warn) or db.area) then
         K:CancelAfter(refreshKey)
         K:CancelAfter(retryKey)
-        self.dismissed, self.bags = nil, nil
-        self:Hide()
+        self.frame:Hide()
+        self.dismissed=nil
         return
     end
-    if not self.events then
-        self.events = CreateFrame("Frame")
-        self.events:SetScript("OnEvent", function(_, ...) self:OnEvent(...) end)
+    for _,event in ipairs(events) do pcall(self.events.RegisterEvent,self.events,event) end
+    for _,event in ipairs({"UNIT_FLAGS","UNIT_LEVEL","UNIT_FACTION","UNIT_CLASSIFICATION_CHANGED"}) do
+        pcall(self.events.RegisterUnitEvent,self.events,event,"target")
     end
-    for _,event in ipairs(events) do pcall(self.events.RegisterEvent, self.events, event) end
-    pcall(self.events.RegisterUnitEvent, self.events, "UNIT_FLAGS", "target")
-    pcall(self.events.RegisterUnitEvent, self.events, "UNIT_LEVEL", "target")
-    pcall(self.events.RegisterUnitEvent, self.events, "UNIT_FACTION", "target")
-    pcall(self.events.RegisterUnitEvent, self.events, "UNIT_NAME_UPDATE", "target")
-    pcall(self.events.RegisterUnitEvent, self.events, "UNIT_CLASSIFICATION_CHANGED", "target")
+    if db.area then
+        local last,elapsed=self:Dependency(),0
+        self.events:SetScript("OnUpdate",function(_,dt)
+            elapsed=elapsed+dt
+            if elapsed<1 then return end
+            elapsed=0
+            local reason=M:Dependency()
+            if reason~=last then last=reason;M:Schedule() end
+        end)
+    end
     self:Refresh()
 end
-
-K:RegisterModule("UndeadGear", nil, function() M:Apply() end)
+K:RegisterModule("UndeadGear",nil,function() M:Apply() end)
