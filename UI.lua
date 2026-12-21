@@ -601,10 +601,6 @@ function U:BuildTrinketSwap(parent)
         db.automatic = value
         swap:Apply()
     end)
-    self:Check(parent, L["常带饰品跟随工具箱套装"], function() return db.followEquipmentSet end, function(value)
-        db.followEquipmentSet = value
-        swap:Apply()
-    end, L["读取 KZZ 工具箱「天赋与套装」绑定的套装。套装空着或忽略的饰品栏沿用手选值。"])
     self:Paragraph(parent, L["按当前天赋使用对应队列。常带进入冷却且替换可用时换出，常带转好或替换用完后换回。手动换上的队列饰品用过后恢复轮换，也可点击「恢复自动」。"])
 
     local editingTalent = swap.activeTalent or 1
@@ -659,14 +655,6 @@ function U:BuildTrinketSwap(parent)
                 if K:CanConfigure() then swap:SetChoice(editingTalent, slot, position, id) end
             end, 296, "KzzRaidToolboxTrinketSwapChoice")
             selectItem:SetPoint("TOPLEFT", x, -parent.cursor - 21)
-            if position == 1 then
-                self.refreshers[#self.refreshers + 1] = function()
-                    local _, fromSet = swap:PrimaryItem(editingTalent, slot)
-                    label:SetText(fromSet and L["1  常带（套装）"] or caption)
-                    selectItem:SetEnabled(not fromSet)
-                    if fromSet and selectItem.popup:IsShown() then selectItem.popup:Hide() end
-                end
-            end
         end
         parent.cursor = parent.cursor + 69
     end

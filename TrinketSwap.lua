@@ -2,12 +2,12 @@ local _, K = ...
 local L = K.L
 local S = {
     slots = {13, 14}, pending = {}, automaticPending = {}, worn = {}, equippedAt = {},
-    cooldownEnds = {}, bagCooldownEnds = {}, failed = {}, buttons = {}, setItems = {{}, {}},
+    cooldownEnds = {}, bagCooldownEnds = {}, failed = {}, buttons = {},
 }
 K.TrinketSwap = S
 
 local defaultQueues = {[13] = {0, 0}, [14] = {0, 0}}
-local defaults = {manual = true, automatic = false, followEquipmentSet = false, pickerDirection = "DOWN",
+local defaults = {manual = true, automatic = false, pickerDirection = "DOWN",
     queuesByTalent = {defaultQueues, defaultQueues}, hold = {}}
 local timerKey, talentTimerKey = "trinket-swap", "trinket-swap-talent"
 local container = C_Container
@@ -89,97 +89,28 @@ local function inCombat()
     return InCombatLockdown() or (UnitAffectingCombat and UnitAffectingCombat("player"))
 end
 
-local function boundSetItems(talent)
-    local toolbox = KzzToolbox
-    local switch = toolbox and toolbox.db and toolbox.TalentSwitch
-    local equipment = C_EquipmentSet
-    local slots = {}
-    if not switch or not equipment then return slots end
-
-    local name = call(switch.Binding, switch, talent)
-    if not K.Plain(name) or type(name) ~= "string" or name == "" then return slots end
-    local setID = K.Number(call(equipment.GetEquipmentSetID, name))
-    if not setID or setID < 0 then return slots end
-    local itemIDs = call(equipment.GetItemIDs, setID)
-    if not K.Plain(itemIDs) or type(itemIDs) ~= "table" then return slots end
-
-    local ignored = call(equipment.GetIgnoredSlots, setID)
-    if not K.Plain(ignored) or type(ignored) ~= "table" then ignored = nil end
-    local reserved = {}
-    for _, slot in ipairs(S.slots) do
-        local skip = ignored and ignored[slot]
-        local id = K.Plain(skip) and not skip and ownedID(itemIDs[slot])
-        if id and not reserved[id] then
-            slots[slot], reserved[id] = id, true
-        end
-    end
-    return slots
-end
-
 function S:PrimaryItem(talent, slot)
-    local id = self.db.followEquipmentSet and self.setItems[talent][slot]
-    if id then return id, true end
-    return self.db.queuesByTalent[talent][slot][1], false
+    return self.db.queuesByTalent[talent][slot][1]
 end
 
 function S:ClearRepeatedChoices(talent)
     local queues = self.db.queuesByTalent[talent]
-    local reserved, linked = {}, {}
-    for _, slot in ipairs(self.slots) do
-        local id, fromSet = self:PrimaryItem(talent, slot)
-        if fromSet then reserved[id], linked[slot] = true, true end
-    end
-
-    -- Reserve the set-linked primaries, then keep regular primaries before backups.
-    local changed = false
+    local reserved, changed = {}, false
     for position = 1, 2 do
         for _, slot in ipairs(self.slots) do
-            if position ~= 1 or not linked[slot] then
-                local id = ownedID(queues[slot][position])
-                if id and reserved[id] then
-                    queues[slot][position] = 0
-                    if talent == self.activeTalent then self.failed[slot] = nil end
-                    changed = true
-                elseif id then
-                    reserved[id] = true
-                end
+            local id = ownedID(queues[slot][position])
+            if id and reserved[id] then
+                queues[slot][position] = 0
+                if talent == self.activeTalent then self.failed[slot] = nil end
+                changed = true
+            elseif id then
+                reserved[id] = true
             end
         end
     end
     return changed
 end
 
-function S:RefreshSetItems()
-    if self.db.followEquipmentSet and inCombat() then return end
-    local changed = false
-    for talent = 1, 2 do
-        local current = self.db.followEquipmentSet and boundSetItems(talent) or {}
-        local old = self.setItems[talent]
-        self.setItems[talent] = current
-        for _, slot in ipairs(self.slots) do
-            if current[slot] ~= old[slot] then
-                if talent == self.activeTalent then self.failed[slot] = nil end
-                changed = true
-            end
-        end
-        if self:ClearRepeatedChoices(talent) then changed = true end
-    end
-    if changed then
-        K:Signal("TRINKET_SWAP")
-        self:Wake()
-    end
-end
-
-local function refreshFollowedSets()
-    if S.db.followEquipmentSet then S:RefreshSetItems() end
-end
-
-local function watchToolboxSets()
-    local toolbox = KzzToolbox
-    if not toolbox or type(toolbox.Subscribe) ~= "function" then return end
-    toolbox:Subscribe("TALENT_SWITCH", S, refreshFollowedSets)
-    toolbox:Subscribe("SETTINGS", S, refreshFollowedSets)
-end
 
 local function itemName(id)
     local name = call(item and item.GetItemNameByID, id)
@@ -266,8 +197,6 @@ function S:SetChoice(talent, slot, position, id)
     local queues = self.db.queuesByTalent[talent]
     local queue = queues and queues[slot]
     if not queue or (position ~= 1 and position ~= 2) then return end
-    local _, fromSet = self:PrimaryItem(talent, slot)
-    if position == 1 and fromSet then return end
     if id ~= 0 then
         id = trinketID(id)
         if not id then return end
@@ -650,7 +579,7 @@ function S:Apply()
         self:ClosePicker()
     end
     if not self.db.automatic then wipe(self.automaticPending) end
-    self:RefreshSetItems()
+    for talent = 1, 2 do self:ClearRepeatedChoices(talent) end
     self:RefreshDisplay()
     if self:HasWork() then self:Wake()
     else self.due = nil; K:CancelAfter(timerKey) end
@@ -667,16 +596,9 @@ K:RegisterModule("TrinketSwap", function()
         end
         db.queues = nil
     end
+    db.followEquipmentSet = nil
     S.db = K.Merge(db, defaults)
     S:RefreshTalent()
-    watchToolboxSets()
-    K:On("ADDON_LOADED", S, function(_, name)
-        if name == "KzzToolbox" then
-            watchToolboxSets()
-            refreshFollowedSets()
-        end
-    end)
-    K:On("EQUIPMENT_SETS_CHANGED", S, refreshFollowedSets)
     for _, event in ipairs({"PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED"}) do
         K:On(event, S, function(name, slot)
             if name == "PLAYER_EQUIPMENT_CHANGED" and slot ~= 13 and slot ~= 14 then return end
@@ -685,7 +607,6 @@ K:RegisterModule("TrinketSwap", function()
             S:RefreshPicker()
             if name == "PLAYER_ENTERING_WORLD" then
                 S.expectedTalent = nil
-                refreshFollowedSets()
                 S:QueueTalentRefresh()
             else
                 S:Wake()
@@ -707,7 +628,6 @@ K:RegisterModule("TrinketSwap", function()
             if name == "PLAYER_REGEN_ENABLED" then
                 S.bags = nil
                 S:RefreshTalent()
-                refreshFollowedSets()
             end
             S:Wake()
         end)
