@@ -1563,19 +1563,22 @@ local function gearOption(ui,parent,key,label)
 end
 function U:BuildGearGeneral(parent)
     local db=K.db.undeadGear
+    local module=K.UndeadGear
     self:Section(parent,"条件装备提醒")
     self:Range(parent,"文字大小",function() return db.fontSize end,function(v)
         db.fontSize=v
-        K.UndeadGear:Apply()
+        module:Apply()
     end,10,32)
-    self:Paragraph(parent,"在「UI 编辑」选择条件装备提醒，拖动预览或设置坐标，也可调整字号。点击提醒收起，条件或匹配装备变化时再次提示。")
+    local preview=button(parent,"预览",130,function() module:Preview() end)
+    preview:SetPoint("TOPLEFT",12,-parent.cursor)
+    parent.cursor=parent.cursor+46
+    self:Paragraph(parent,"提醒和预览仅在 5、10、20 人 PvE 副本脱战时可用。可在「UI 编辑」调整位置和字号。")
 end
 function U:BuildGearTarget(parent)
     self:Section(parent,"目标类型")
     gearOption(self,parent,"target","启用目标类型提醒")
     gearOption(self,parent,"suggest","列出身上和背包中匹配当前可攻击目标的装备")
     gearOption(self,parent,"warn","63 级或 ?? 级非亡灵敌人提醒换下亡灵专用装备")
-    self:Paragraph(parent,"沿用原亡灵提醒设置。仅识别可读取的生物类型和明确针对该类型的战斗效果。")
 end
 function U:BuildGearArea(parent)
     self:Section(parent,"区域加成")
@@ -1583,7 +1586,6 @@ function U:BuildGearArea(parent)
     if reason then self:Paragraph(parent,reason);return end
     gearOption(self,parent,"area","启用区域加成提醒")
     gearOption(self,parent,"outputOnly","仅提示输出加成")
-    self:Paragraph(parent,"按 EUI 当前群系匹配身上和背包中的效果说明。输出筛选仅识别明确提高攻击强度或造成伤害的部分句式。关闭后也列出防御、治疗等群系效果。套装与触发效果请核对实际生效条件。")
 end
 
 function U:CreateEditor()

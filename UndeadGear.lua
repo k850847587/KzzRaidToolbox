@@ -5,10 +5,10 @@ K.UndeadGear = M
 
 local refreshKey = "undead-gear-reminder"
 local retryKey = "undead-gear-target-retry"
-local events = {"PLAYER_ENTERING_WORLD", "PLAYER_TARGET_CHANGED", "PLAYER_EQUIPMENT_CHANGED",
+local events = {"PLAYER_ENTERING_WORLD", "PLAYER_LEAVING_WORLD", "PLAYER_TARGET_CHANGED", "PLAYER_EQUIPMENT_CHANGED",
     "ZONE_CHANGED","ZONE_CHANGED_NEW_AREA","ZONE_CHANGED_INDOORS","TOOLTIP_DATA_UPDATE","BAG_UPDATE_DELAYED", "GET_ITEM_INFO_RECEIVED", "ITEM_DATA_LOAD_RESULT",
     "INSTANCE_ENCOUNTER_ENGAGE_UNIT", "ENCOUNTER_START", "ENCOUNTER_END", "ADDON_RESTRICTION_STATE_CHANGED",
-    "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST"}
+    "PLAYER_DIFFICULTY_CHANGED", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST"}
 
 -- Verified gear whose combat effect is exclusively against undead.
 local knownUndeadGear = {
@@ -18,8 +18,8 @@ local knownUndeadGear = {
 
 local function call(fn, ...)
     if type(fn) ~= "function" then return end
-    local ok, a, b, c, d, e = pcall(fn, ...)
-    if ok then return a, b, c, d, e end
+    local ok, a, b, c, d, e, f, g, h = pcall(fn, ...)
+    if ok then return a, b, c, d, e, f, g, h end
 end
 
 local function flag(value)
@@ -39,6 +39,23 @@ end
 local function positiveID(value)
     value = K.Number(value)
     if value and value > 0 then return value end
+end
+
+local function instanceKey()
+    local inside, kind = call(IsInInstance)
+    if flag(inside) ~= true or not K.Plain(kind) or (kind ~= "party" and kind ~= "raid") then return end
+    local _, instanceType, difficulty, _, capacity, _, _, instanceID = call(GetInstanceInfo)
+    if not K.Plain(instanceType) or instanceType ~= kind then return end
+    local maxPlayers = K.Number(capacity)
+    if maxPlayers ~= 5 and maxPlayers ~= 10 and maxPlayers ~= 20 then return end
+    return kind..":"..(K.Number(instanceID,0))..":"..(K.Number(difficulty,0))..":"..maxPlayers
+end
+
+function M:EligibleInstance()
+    -- The regen event can arrive before the combat APIs agree on the new state.
+    if self.loading or self.combatStarted or flag(call(InCombatLockdown)) ~= false
+        or flag(call(UnitAffectingCombat,"player")) == true then return end
+    return instanceKey()
 end
 
 local function targetLevelEligible()
@@ -301,7 +318,11 @@ function M:Create()
     body:SetWordWrap(true)
     f:EnableMouse(true)
     f:SetScript("OnMouseUp",function()
-        M.dismissed=M.signature
+        if self.previewing then
+            self.previewing=nil
+        else
+            self.dismissed=self.signature
+        end
         f:Hide()
     end)
     f:Hide()
@@ -314,8 +335,78 @@ function M:ResetPosition()
     db.point,db.relative,db.x,db.y="CENTER","CENTER",0,150
     self.drag:Position()
 end
+
+function M:Draw(rows,names)
+    local size=K.Clamp(K.db.undeadGear.fontSize,10,32)
+    local width=math.min(UIParent:GetWidth()-40,math.max(430,size*32))
+    local title=self.previewing and "条件装备提醒 · 预览 · 点击收起" or "条件装备提醒 · 点击收起"
+    if names and names~="" then title=title.."  "..names end
+    self.body:SetFont(STANDARD_TEXT_FONT,size,"OUTLINE")
+    self.body:SetWidth(width-24)
+    self.body:SetText("|cffff879d"..title.."|r\n"..rows)
+    self.frame:SetSize(width,self.body:GetStringHeight()+22)
+    self.frame:SetFrameStrata(self.previewing and "FULLSCREEN_DIALOG" or "HIGH")
+    self.drag:Position()
+    self.frame:Show()
+end
+
+local function previewRows()
+    return "背包 · "..L["黎明之印"].."  |cffffcf82亡灵 · 对亡灵的攻击强度提高78点|r"
+end
+
+function M:Preview()
+    if not self:UpdateScope() then return end
+    self.previewing=true
+    self:Draw(previewRows())
+end
+
+function M:Pause()
+    K:CancelAfter(refreshKey)
+    K:CancelAfter(retryKey)
+    self.pending,self.dataIDs,self.requested=nil,nil,{}
+    self.previewing=nil
+    self.frame:Hide()
+end
+
+function M:WatchBiome()
+    self.events:SetScript("OnUpdate",nil)
+    if not self.scope or not K.db.undeadGear.area then return end
+    local last,elapsed=self:Dependency(),0
+    self.events:SetScript("OnUpdate",function(_,dt)
+        elapsed=elapsed+dt
+        if elapsed<1 then return end
+        elapsed=0
+        if not self:UpdateScope() then return end
+        local reason=self:Dependency()
+        if reason~=last then last=reason;self:Schedule() end
+    end)
+end
+
+function M:UpdateScope()
+    local scope=self:EligibleInstance()
+    if self.scope~=scope then
+        self:Pause()
+        self.scope=scope
+        if scope and scope~=self.lastInstance then
+            self.context,self.dismissed=nil,nil
+            self.lastInstance=scope
+        end
+        self:WatchBiome()
+        local mover=K.Movers
+        local entry=mover.editing and mover.entries.undeadGear
+        if entry then
+            entry.model=mover:SampleModel(entry.def)
+            mover:UpdateEntry(entry)
+        end
+    end
+    return scope
+end
+
 function M:Refresh()
+    if not self:UpdateScope() then return end
+    if self.previewing then self:Draw(previewRows());return end
     local db=K.db.undeadGear
+    if K.PlayerIsDead() then self.frame:Hide();return end
     local kind,label
     if db.target and (db.warn or db.suggest) then kind,label=target() end
     local groups,names={},""
@@ -325,7 +416,7 @@ function M:Refresh()
         context=context.."|"..(text(call(GetRealZoneText)) or "").."|"..(text(call(GetSubZoneText)) or "")
     end
     if self.context~=context then self.dismissed=nil;self.context=context end
-    if K.PlayerIsDead() or (not kind and not next(groups)) then self.frame:Hide();return end
+    if not kind and not next(groups) then self.frame:Hide();return end
     local rows=self:Scan(kind,label,groups)
     if rows=="" then
         if not next(self.pending) then self.dismissed=nil end
@@ -335,19 +426,34 @@ function M:Refresh()
     self.signature=context.."\n"..rows
     if self.signature==self.dismissed then self.frame:Hide();return end
     self.dismissed=nil
-    local size=K.Clamp(db.fontSize,10,32)
-    local width=math.min(UIParent:GetWidth()-40,math.max(430,size*32))
-    self.body:SetFont(STANDARD_TEXT_FONT,size,"OUTLINE")
-    self.body:SetWidth(width-24)
-    self.body:SetText("|cffff879d条件装备提醒 · 点击收起|r"..(names~="" and "  "..names or "").."\n"..rows)
-    self.frame:SetSize(width,self.body:GetStringHeight()+22)
-    self.drag:Position()
-    self.frame:Show()
+    self:Draw(rows,names)
 end
 function M:Schedule()
     K:After(refreshKey,.12,function() M:Refresh() end)
 end
 function M:OnEvent(event,id)
+    if event=="PLAYER_REGEN_DISABLED" then
+        self.combatStarted=true
+        self:Pause()
+    elseif event=="PLAYER_REGEN_ENABLED" then
+        self.combatStarted=nil
+    elseif event=="PLAYER_LEAVING_WORLD" then
+        self.loading=true
+        self.combatStarted=nil
+        self.lastInstance=nil
+        self:Pause()
+    elseif event=="PLAYER_ENTERING_WORLD" then
+        self.loading=nil
+    end
+
+    if not self:UpdateScope() then
+        if event=="PLAYER_REGEN_ENABLED" and not self.loading and instanceKey() then
+            self:Schedule()
+        end
+        return
+    end
+    local db=K.db.undeadGear
+    if not (db.target and (db.suggest or db.warn) or db.area) then return end
     if event=="TOOLTIP_DATA_UPDATE" and not (positiveID(id) and self.dataIDs and self.dataIDs[id]) then return end
     if event=="GET_ITEM_INFO_RECEIVED" or event=="ITEM_DATA_LOAD_RESULT" then
         if not (positiveID(id) and self.pending and self.pending[id]) then return end
@@ -360,35 +466,17 @@ function M:OnEvent(event,id)
 end
 function M:Apply()
     self:Create()
-    self.drag:Position()
-    local db=K.db.undeadGear
     if not self.events then
         self.events=CreateFrame("Frame")
         self.events:SetScript("OnEvent",function(_,...) M:OnEvent(...) end)
+        for _,event in ipairs(events) do pcall(self.events.RegisterEvent,self.events,event) end
+        for _,event in ipairs({"UNIT_FLAGS","UNIT_LEVEL","UNIT_FACTION","UNIT_CLASSIFICATION_CHANGED"}) do
+            pcall(self.events.RegisterUnitEvent,self.events,event,"target")
+        end
     end
-    self.events:UnregisterAllEvents()
-    self.events:SetScript("OnUpdate",nil)
-    if not (db.target and (db.suggest or db.warn) or db.area) then
-        K:CancelAfter(refreshKey)
-        K:CancelAfter(retryKey)
-        self.frame:Hide()
-        self.dismissed=nil
-        return
-    end
-    for _,event in ipairs(events) do pcall(self.events.RegisterEvent,self.events,event) end
-    for _,event in ipairs({"UNIT_FLAGS","UNIT_LEVEL","UNIT_FACTION","UNIT_CLASSIFICATION_CHANGED"}) do
-        pcall(self.events.RegisterUnitEvent,self.events,event,"target")
-    end
-    if db.area then
-        local last,elapsed=self:Dependency(),0
-        self.events:SetScript("OnUpdate",function(_,dt)
-            elapsed=elapsed+dt
-            if elapsed<1 then return end
-            elapsed=0
-            local reason=M:Dependency()
-            if reason~=last then last=reason;M:Schedule() end
-        end)
-    end
-    self:Refresh()
+    local oldScope=self.scope
+    local scope=self:UpdateScope()
+    if scope and scope==oldScope then self:WatchBiome() end
+    if scope then self:Refresh() end
 end
 K:RegisterModule("UndeadGear",nil,function() M:Apply() end)
