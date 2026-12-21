@@ -108,6 +108,15 @@ end
 function T:LabelSize(size)
     return math.floor(K.Clamp(size*.36,7,16)+.5)
 end
+-- Native aura regions belong to the client. Resize both labels through one font.
+local labelFont=CreateFont("KzzRaidToolboxTotemLabelFont")
+local function createLabel(parent,def)
+    local label=parent:CreateFontString(nil,"OVERLAY")
+    label:SetFontObject(labelFont)
+    label:SetPoint("BOTTOM",parent,"BOTTOM",0,1)
+    label:SetTextColor(.98,.98,.98);label:SetText(def.shortName)
+    return label
+end
 function Row:Button(def)
     local b=self.buttons[def.key]
     if b then return b end
@@ -128,9 +137,7 @@ function Row:Button(def)
         local labelLayer=CreateFrame("Frame",nil,b)
         labelLayer:SetAllPoints(b);labelLayer:EnableMouse(false)
         labelLayer:SetFrameLevel(b:GetFrameLevel()+26)
-        b.label=labelLayer:CreateFontString(nil,"OVERLAY","GameFontNormal")
-        b.label:SetPoint("BOTTOM",labelLayer,"BOTTOM",0,1)
-        b.label:SetTextColor(.98,.98,.98);b.label:SetText(def.shortName)
+        b.label=createLabel(labelLayer,def)
     end
     b:SetScript("OnEnter",function(owner)
         GameTooltip:SetOwner(owner,"ANCHOR_RIGHT");GameTooltip:AddLine(def.name,1,1,1);GameTooltip:Show()
@@ -189,6 +196,7 @@ function Row:Prepare(def,b)
             texture:SetAllPoints(aura)
             texture:SetTexture("Interface\\Icons\\"..def.icon)
             texture:SetTexCoord(.075,.925,.075,.925)
+            if def.shortName then createLabel(aura,def) end
         end})
         self.nativeSlots[def.key]=true
     end)
@@ -241,6 +249,7 @@ function Row:Layout(list)
     self:Hide()
     self.list=list
     local width,height,positions,size,gap=T:IconLayout(list)
+    labelFont:SetFont(GameFontNormal:GetFont(),T:LabelSize(size),"OUTLINE")
     local frame=self.frame
     self.missingOnly=K.db.totems.missingOnly==true
     local side=sides[T:Growth()]
@@ -256,7 +265,6 @@ function Row:Layout(list)
         b:SetSize(size,size);b:ClearAllPoints();b:SetPoint(side.bottomNear,b.clip,side.bottomNear)
         b.clip:ClearAllPoints()
         b.glow:SetScale(size/K.EdgeGlow.canvasSize)
-        if b.label then b.label:SetFont(GameFontNormal:GetFont(),T:LabelSize(size),"OUTLINE") end
         b:EnableMouse(not self.missingOnly)
         if self.missingOnly then
             if self.ready then
