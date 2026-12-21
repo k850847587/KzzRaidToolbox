@@ -1,7 +1,7 @@
 local addonName,K=...
 local L = K.L
 _G.KzzRaidToolbox=K
-K.name,K.version=addonName,"1.12.70"
+K.name,K.version=addonName,"1.12.71"
 K.teamBuffMaxPerLine=10
 K.theme={accent={233/255,99/255,115/255,1},hex="e96373"}
 K.icon="Interface\\AddOns\\KzzRaidToolbox\\Media\\KzzIcon"
@@ -15,7 +15,8 @@ K.defaults={schema=1,minimap={shown=true,angle=245},window={},editor={texture="S
         point="LEFT",relative="CENTER",x=-335,y=170},
     frameBuffs={enabled=true,size=19},
     frameFocus={enabled=true},
-    undeadGear={target=true,suggest=true,warn=true,area=false,outputOnly=true,fontSize=16,point="CENTER",relative="CENTER",x=0,y=150,locked=true},
+    undeadGear={target=true,suggest=true,warn=true,area=false,outputOnly=true,fontSize=16,point="CENTER",relative="CENTER",x=0,y=150,locked=true,
+        areas={outdoor=false,party=true,raid=true,pvp=false}},
     consumables={enabled=true,weapons=true,potions=true,locked=true,size=31,fontSize=11,spacing=4,growth="RIGHT",
         areas={outdoor=false,party=true,raid=true,pvp=false},custom={},order={},splitRows=false,maxPerRow=4,rowGrowth="DOWN",point="LEFT",relative="CENTER",x=-377,y=72},
     targetDebuffs={enabled=true,combatOnly=true,showAll=false,locked=true,size=31,fontSize=10,spacing=3,growth="RIGHT",
@@ -139,10 +140,15 @@ function K:MonitorArea()
     if inside~=true then return end
     if kind=="pvp" then return "pvp" end
     if kind~="party" and kind~="raid" then return end
-    local known,name,_,_,_,capacity=pcall(GetInstanceInfo)
+    local known,name,instanceType,difficulty,_,capacity,_,_,instanceID=pcall(GetInstanceInfo)
     local maxPlayers=known and K.Number(capacity,0) or 0
     local area=(kind=="raid" or maxPlayers>=10) and "raid" or "party"
-    return area,known and K.Plain(name) and type(name)=="string" and name or nil
+    local instanceName=known and K.Plain(name) and type(name)=="string" and name or nil
+    -- Some monitors require a verified capacity. Wait for both APIs to agree during transitions.
+    if known and K.Plain(instanceType) and instanceType==kind then
+        return area,instanceName,maxPlayers,instanceID,difficulty
+    end
+    return area,instanceName
 end
 function K:Open(page) if self.UI then self.UI:Open(page) end end
 local function importLegacy(db)

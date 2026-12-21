@@ -18,8 +18,8 @@ local knownUndeadGear = {
 
 local function call(fn, ...)
     if type(fn) ~= "function" then return end
-    local ok, a, b, c, d, e, f, g, h = pcall(fn, ...)
-    if ok then return a, b, c, d, e, f, g, h end
+    local ok, a, b, c, d, e = pcall(fn, ...)
+    if ok then return a, b, c, d, e end
 end
 
 local function flag(value)
@@ -41,21 +41,19 @@ local function positiveID(value)
     if value and value > 0 then return value end
 end
 
-local function instanceKey()
-    local inside, kind = call(IsInInstance)
-    if flag(inside) ~= true or not K.Plain(kind) or (kind ~= "party" and kind ~= "raid") then return end
-    local _, instanceType, difficulty, _, capacity, _, _, instanceID = call(GetInstanceInfo)
-    if not K.Plain(instanceType) or instanceType ~= kind then return end
-    local maxPlayers = K.Number(capacity)
+local function sceneKey()
+    local scene,_,maxPlayers,instanceID,difficulty = K:MonitorArea()
+    if K.db.undeadGear.areas[scene] ~= true then return end
+    if scene=="outdoor" or scene=="pvp" then return scene end
     if maxPlayers ~= 5 and maxPlayers ~= 10 and maxPlayers ~= 20 then return end
-    return kind..":"..(K.Number(instanceID,0))..":"..(K.Number(difficulty,0))..":"..maxPlayers
+    return scene..":"..(K.Number(instanceID,0))..":"..(K.Number(difficulty,0))..":"..maxPlayers
 end
 
-function M:EligibleInstance()
+function M:EligibleScene()
     -- The regen event can arrive before the combat APIs agree on the new state.
     if self.loading or self.combatStarted or flag(call(InCombatLockdown)) ~= false
         or flag(call(UnitAffectingCombat,"player")) == true then return end
-    return instanceKey()
+    return sceneKey()
 end
 
 local function targetLevelEligible()
@@ -383,13 +381,13 @@ function M:WatchBiome()
 end
 
 function M:UpdateScope()
-    local scope=self:EligibleInstance()
+    local scope=self:EligibleScene()
     if self.scope~=scope then
         self:Pause()
         self.scope=scope
-        if scope and scope~=self.lastInstance then
+        if scope and scope~=self.lastScene then
             self.context,self.dismissed=nil,nil
-            self.lastInstance=scope
+            self.lastScene=scope
         end
         self:WatchBiome()
         local mover=K.Movers
@@ -440,15 +438,17 @@ function M:OnEvent(event,id)
     elseif event=="PLAYER_LEAVING_WORLD" then
         self.loading=true
         self.combatStarted=nil
-        self.lastInstance=nil
+        self.lastScene=nil
         self:Pause()
     elseif event=="PLAYER_ENTERING_WORLD" then
         self.loading=nil
     end
 
     if not self:UpdateScope() then
-        if event=="PLAYER_REGEN_ENABLED" and not self.loading and instanceKey() then
+        if event=="PLAYER_REGEN_ENABLED" and not self.loading and sceneKey() then
             self:Schedule()
+        elseif event=="ZONE_CHANGED_NEW_AREA" then
+            K:CancelAfter(refreshKey)
         end
         return
     end
@@ -476,7 +476,11 @@ function M:Apply()
     end
     local oldScope=self.scope
     local scope=self:UpdateScope()
-    if scope and scope==oldScope then self:WatchBiome() end
-    if scope then self:Refresh() end
+    if not scope then
+        K:CancelAfter(refreshKey)
+        return
+    end
+    if scope==oldScope then self:WatchBiome() end
+    self:Refresh()
 end
 K:RegisterModule("UndeadGear",nil,function() M:Apply() end)

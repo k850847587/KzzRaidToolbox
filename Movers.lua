@@ -305,7 +305,7 @@ function M:SampleModel(def)
         second.font=owner and owner.small and sampleText(call(owner.small.GetFont,owner.small))
         width=math.max(100,big*2.5,second.width);first.width,second.width=width,width
     elseif def.key=="undeadGear" then
-        if not owner:EligibleInstance() then return {items={},width=120,height=30} end
+        if not owner:EligibleScene() then return {items={},width=120,height=30} end
         local size=K.Clamp(db.fontSize,10,32)
         row("条件装备提醒 · 点击收起",size,K.theme.accent)
         row("背包 · 黎明之印  亡灵 · 对亡灵的攻击强度提高78点",size)
