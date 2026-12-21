@@ -5,6 +5,9 @@ K.UndeadGear = M
 
 local refreshKey = "undead-gear-reminder"
 local retryKey = "undead-gear-target-retry"
+local muteKey = "undead-gear-mute"
+local muteSeconds = 300
+local zoneEvents = {PLAYER_ENTERING_WORLD=true,ZONE_CHANGED=true,ZONE_CHANGED_NEW_AREA=true,ZONE_CHANGED_INDOORS=true}
 local events = {"PLAYER_ENTERING_WORLD", "PLAYER_LEAVING_WORLD", "PLAYER_TARGET_CHANGED", "PLAYER_EQUIPMENT_CHANGED",
     "ZONE_CHANGED","ZONE_CHANGED_NEW_AREA","ZONE_CHANGED_INDOORS","TOOLTIP_DATA_UPDATE","BAG_UPDATE_DELAYED", "GET_ITEM_INFO_RECEIVED", "ITEM_DATA_LOAD_RESULT",
     "INSTANCE_ENCOUNTER_ENGAGE_UNIT", "ENCOUNTER_START", "ENCOUNTER_END", "ADDON_RESTRICTION_STATE_CHANGED",
@@ -18,8 +21,8 @@ local knownUndeadGear = {
 
 local function call(fn, ...)
     if type(fn) ~= "function" then return end
-    local ok, a, b, c, d, e = pcall(fn, ...)
-    if ok then return a, b, c, d, e end
+    local ok, a, b, c, d, e, f, g, h = pcall(fn, ...)
+    if ok then return a, b, c, d, e, f, g, h end
 end
 
 local function flag(value)
@@ -54,6 +57,31 @@ function M:EligibleScene()
     if self.loading or self.combatStarted or flag(call(InCombatLockdown)) ~= false
         or flag(call(UnitAffectingCombat,"player")) == true then return end
     return sceneKey()
+end
+
+local function zoneName(fn)
+    local name=text(call(fn))
+    if not name then return end
+    name=name:match("^%s*(.-)%s*$")
+    if name~="" and name~=UNKNOWN and name~="未知" and name:lower()~="unknown" then return name end
+end
+
+local function currentRegion()
+    local inside,kind=call(IsInInstance)
+    local _,instanceType,_,_,_,_,_,instanceID=call(GetInstanceInfo)
+    if not K.Plain(kind) or not K.Plain(instanceType) then return end
+    inside=flag(inside)
+    local id=K.Number(instanceID)
+    if inside==true then
+        if type(kind)~="string" or kind=="none" or instanceType~=kind or not positiveID(id) then return end
+    elseif inside~=false or (kind~=nil and kind~="none") or instanceType~="none" then
+        return
+    end
+    local zone=zoneName(GetRealZoneText)
+    if not inside and not zone then return end
+    local subzone=zone and zoneName(GetSubZoneText) or nil
+    if subzone==zone then subzone=nil end
+    return {kind=instanceType,id=inside and id or nil,zone=zone,subzone=subzone}
 end
 
 local function targetLevelEligible()
@@ -166,27 +194,61 @@ local function output(s)
         or s:find("increases? damage dealt") or s:find("damage dealt is increased")
         or s:find("increases? the damage you deal")
 end
-local function biomeMatch(s,groups,only)
+local amount="%d+%.?%d*"
+local function standaloneOutput(s)
+    -- An unnamed multiplier is safe only when its antecedent describes one output stat.
+    local zh=s:gsub("%s+",""):gsub("攻擊強度","攻击强度"):gsub("傷害","伤害")
+        :gsub("^使你",""):gsub("^你的",""):gsub("^你",""):gsub("增加","提高")
+        :gsub("點$",""):gsub("点$","")
+    return zh:match("^攻击强度提高"..amount.."$") or zh:match("^%+"..amount.."攻击强度$")
+        or zh:match("^造成的伤害提高"..amount.."%%$")
+        or s:match("^%+%s*"..amount.." attack power$")
+        or s:match("^increases? your attack power by "..amount.."$")
+        or s:match("^increases? damage dealt by "..amount.."%%$")
+        or s:match("^increases? the damage you deal by "..amount.."%%$")
+end
+
+local zhMultipliers={["两"]=true,["三"]=true,["四"]=true}
+local enMultipliers={doubled=true,tripled=true,quadrupled=true}
+local function multiplierRegion(s)
+    local region,change=s:match("^在([^,]+),([^,]+)$")
+    if region and (region:match("时$") or region:match("時$") or region:match("中$")) then
+        change=change:gsub("^該","该"):gsub("變為","变为"):gsub("兩","两")
+        local bonus=change:match("^该加成(.+)$") or change:match("^该效果(.+)$")
+        if bonus=="翻倍" then return region end
+        local factor=bonus and bonus:match("^变为(.+)倍$")
+        local number=factor and tonumber(factor)
+        if zhMultipliers[factor] or (number and factor:match("^"..amount.."$") and number>1) then return region end
+    end
+    local factor,place=s:match("^this effect is (%a+) in ([^,]+)$")
+    if enMultipliers[factor] then return place end
+end
+
+local function biomeWord(s,word)
+    local at=s:find(word,1,true)
+    if at and (not word:match("^%a") or not
+        (s:sub(at-1,at-1):match("%a") or s:sub(at+#word,at+#word):match("%a"))) then return at end
+end
+
+local function biomeMatch(s,groups,only,previousOutput)
+    local inherited=only and previousOutput and multiplierRegion(s)
     for word,name in pairs(groups) do
-        local at=s:find(word,1,true)
+        if inherited and biomeWord(inherited,word) then return name end
+        local at=biomeWord(s,word)
         if at then
+            if not only then return name end
             local before,after=s:sub(1,at-1),s:sub(at+#word)
-            local english=word:match("^%a")
-            if not english or not (before:match("%a$") or after:match("^%a")) then
-                if not only then return name end
-                -- Restrict the benefit to the same condition. A second regional
-                -- predicate or an extra comma may introduce another effect.
-                local prefix=before:match("[^,]*$") or ""
-                if prefix:find("在") or prefix:find("in ") or word:find("^在") then
-                    local lead,tail=after:match("^([^,]*),(.*)$")
-                    if not lead then lead=after end
-                    if output(prefix) or (not contains(lead,{"在"," in "}) and output(lead)) then return name end
-                    if tail and (lead=="" or lead=="中" or lead=="时" or lead=="中时"
-                        or lead=="地区" or lead=="区域" or lead=="地区时" or lead=="区域时"
-                        or lead=="环境中" or lead==" areas") then
-                        local benefit=tail:match("^[^,]*")
-                        if not contains(benefit,{"在"," in ","如果","when ","while "}) and output(benefit) then return name end
-                    end
+            -- An extra region or comma can introduce an unrelated benefit.
+            local prefix=before:match("[^,]*$") or ""
+            if prefix:find("在") or prefix:find("in ") or word:find("^在") then
+                local lead,tail=after:match("^([^,]*),(.*)$")
+                if not lead then lead=after end
+                if output(prefix) or (not contains(lead,{"在"," in "}) and output(lead)) then return name end
+                if tail and (lead=="" or lead=="中" or lead=="时" or lead=="中时"
+                    or lead=="地区" or lead=="区域" or lead=="地区时" or lead=="区域时"
+                    or lead=="环境中" or lead==" areas") then
+                    local benefit=tail:match("^[^,]*")
+                    if not contains(benefit,{"在"," in ","如果","when ","while "}) and output(benefit) then return name end
                 end
             end
         end
@@ -215,10 +277,47 @@ local function effect(s,t)
     end
 end
 
+local function addBiomeReasons(raw,groups,only,add)
+    local pieces={}
+    local function finishEffect()
+        local fullText=table.concat(pieces):match("^%s*(.-)%s*$")
+        -- Embedded line breaks can wrap a single sentence. Retain them in the display text.
+        local body=fullText:lower():gsub("%s+"," "):gsub("：",":")
+        if effect(body) then body=body:gsub("^[^:]*:%s*","",1) end
+        body=body:gsub("。","\n"):gsub("；","\n"):gsub("%.%s+","\n")
+        local previousOutput,reported=nil,{}
+        for part in body:gmatch("[^\n;]+") do
+            local clause=part:gsub("，",","):match("^%s*(.-)%s*$"):gsub("%.$","")
+            -- A wrap can fall between any two Han characters. Keep English word boundaries.
+            if clause:find("[\228-\233][\128-\191][\128-\191]") then clause=clause:gsub("%s+","") end
+            local match=biomeMatch(clause,groups,only,previousOutput)
+            if match and not reported[match] then
+                add(match.." · "..fullText)
+                reported[match]=true
+            end
+            previousOutput=only and standaloneOutput(clause)
+        end
+    end
+
+    -- Some clients put several explicitly labeled effects into one tooltip string.
+    -- Preserve the punctuation and reset the antecedent at each new effect heading.
+    local parts=raw:gsub("\r\n?","\n"):gsub("(\n+)","%1\1"):gsub("(。)","%1\1"):gsub("(；)","%1\1")
+        :gsub("([.;]%s+)","%1\1")
+    for part in parts:gmatch("[^\1]+") do
+        if #pieces>0 and effect(part:lower():gsub("：",":")) then
+            finishEffect()
+            pieces={}
+        end
+        pieces[#pieces+1]=part
+    end
+    if #pieces>0 then finishEffect() end
+end
+
 function M:Scan(kind,label,groups)
     local db=K.db.undeadGear
     local rows,seen={},{}
     local level=positiveID(call(UnitLevel,"player"))
+    local checkBiomes=next(groups)~=nil
     self.pending,self.dataIDs={},{}
     local function waitForItem(id)
         self.pending[id]=true
@@ -258,11 +357,13 @@ function M:Scan(kind,label,groups)
             if not readable(line) or not K.Plain(line.leftText) or not K.Plain(line.type) then return end
             local raw=text(line.leftText)
             if raw then
-                local value=raw:gsub("|c%x%x%x%x%x%x%x%x",""):gsub("|r",""):gsub("：",":")
+                raw=raw:gsub("|c%x%x%x%x%x%x%x%x",""):gsub("|r","")
+                local value=raw:gsub("：",":")
                 if effect(value:lower(),line.type) then
-                    for clause in value:gsub("。","\n"):gsub("；","\n"):gsub("%.%s+","\n"):gmatch("[^\r\n;]+") do
-                        local s=clause:lower():gsub("，",",")
-                        if kind then
+                    if checkBiomes then addBiomeReasons(raw,groups,db.outputOnly,add) end
+                    if kind then
+                        for clause in value:gsub("。","\n"):gsub("；","\n"):gsub("%.%s+","\n"):gmatch("[^\r\n;]+") do
+                            local s=clause:lower():gsub("，",",")
                             for k in pairs(kinds) do
                                 if (k==kind or (worn and db.warn)) and versus(s,k) then
                                     if k==6 then undead=true else other=true end
@@ -273,8 +374,6 @@ function M:Scan(kind,label,groups)
                                 end
                             end
                         end
-                        local match=biomeMatch(s,groups,db.outputOnly)
-                        if match then add(match.." · "..clause) end
                     end
                 end
             end
@@ -297,35 +396,54 @@ function M:Scan(kind,label,groups)
     table.sort(rows)
     return table.concat(rows,"\n")
 end
+local function createBody(frame)
+    local body=frame:CreateFontString(nil,"OVERLAY","GameFontNormal")
+    body:SetPoint("TOPLEFT",12,-10)
+    body:SetJustifyH("LEFT")
+    body:SetTextColor(1,1,1)
+    body:SetWordWrap(true)
+    if body.SetNonSpaceWrap then body:SetNonSpaceWrap(true) end
+    return body
+end
 
+local function layoutBody(body,rows,names,preview)
+    local size=K.Clamp(K.db.undeadGear.fontSize,10,32)
+    local width=math.floor(math.min(UIParent:GetWidth()-40,math.max(430,size*32)))
+    local title=preview and "条件装备提醒 · 预览 · 点击收起" or "条件装备提醒 · 点击收起"
+    if names and names~="" then title=title.."  "..names end
+    body:SetFont(STANDARD_TEXT_FONT,size,"OUTLINE")
+    body:SetWidth(width-24)
+    body:SetText("|cffff879d"..title.."|r\n"..rows)
+    return width,math.ceil(body:GetStringHeight())+22
+end
+
+local function previewRows()
+    return "背包 · "..L["黎明之印"].."  |cffffcf82亡灵 · 对亡灵的攻击强度提高78点|r"
+end
 
 function M:Create()
     if self.frame then return end
     local f=CreateFrame("Frame",nil,UIParent,"BackdropTemplate")
     self.frame=f
-    f:SetSize(460,70)
     f:SetFrameStrata("HIGH")
     f:SetBackdrop({bgFile=K.media.solid,edgeFile=K.media.solid,edgeSize=1})
     f:SetBackdropColor(.025,.028,.04,.95)
     f:SetBackdropBorderColor(unpack(K.theme.accent))
-    local body=f:CreateFontString(nil,"OVERLAY","GameFontNormal")
-    self.body=body
-    body:SetPoint("TOPLEFT",12,-10)
-    body:SetJustifyH("LEFT")
-    body:SetTextColor(1,1,1)
-    body:SetWordWrap(true)
+    self.body=createBody(f)
+    f:SetSize(layoutBody(self.body,previewRows(),nil,true))
     f:EnableMouse(true)
     f:SetScript("OnMouseUp",function()
         if self.previewing then
             self.previewing=nil
+            f:Hide()
         else
-            self.dismissed=self.signature
+            self:MuteReminder()
         end
-        f:Hide()
     end)
     f:Hide()
     self.drag=K.Movers:Create(f,self,function() return K.db.undeadGear end,
         "条件装备提醒","KzzConditionalGearMover",function() return K:CanConfigure() end)
+    f:SetClampedToScreen(false)
     self.drag:Position()
 end
 function M:ResetPosition()
@@ -335,21 +453,31 @@ function M:ResetPosition()
 end
 
 function M:Draw(rows,names)
-    local size=K.Clamp(K.db.undeadGear.fontSize,10,32)
-    local width=math.min(UIParent:GetWidth()-40,math.max(430,size*32))
-    local title=self.previewing and "条件装备提醒 · 预览 · 点击收起" or "条件装备提醒 · 点击收起"
-    if names and names~="" then title=title.."  "..names end
-    self.body:SetFont(STANDARD_TEXT_FONT,size,"OUTLINE")
-    self.body:SetWidth(width-24)
-    self.body:SetText("|cffff879d"..title.."|r\n"..rows)
-    self.frame:SetSize(width,self.body:GetStringHeight()+22)
+    self.frame:SetSize(layoutBody(self.body,rows,names,self.previewing))
     self.frame:SetFrameStrata(self.previewing and "FULLSCREEN_DIALOG" or "HIGH")
     self.drag:Position()
     self.frame:Show()
 end
 
-local function previewRows()
-    return "背包 · "..L["黎明之印"].."  |cffffcf82亡灵 · 对亡灵的攻击强度提高78点|r"
+function M:EditorModel()
+    if not self:EligibleScene() then return {width=120,height=30} end
+    self:Create()
+    if not self.editorMeasure then
+        self.editorMeasure=createBody(self.frame)
+        self.editorMeasure:Hide()
+    end
+    local width,height=layoutBody(self.editorMeasure,previewRows(),nil,true)
+    return {width=width,height=height,preview=true}
+end
+
+function M:DrawEditor(entry)
+    if not entry.model.preview then
+        if entry.gearBody then entry.gearBody:Hide() end
+        return
+    end
+    entry.gearBody=entry.gearBody or createBody(entry.content)
+    layoutBody(entry.gearBody,previewRows(),nil,true)
+    entry.gearBody:Show()
 end
 
 function M:Preview()
@@ -366,6 +494,36 @@ function M:Pause()
     self.frame:Hide()
 end
 
+function M:ClearMute()
+    self.muteUntil,self.muteRegion=nil,nil
+    K:CancelAfter(muteKey)
+end
+
+function M:IsMuted()
+    if not self.muteUntil then return false end
+    if GetTime()>=self.muteUntil then self:ClearMute();return false end
+    local region=not self.loading and currentRegion()
+    if region then
+        for key,value in pairs(region) do
+            local previous=self.muteRegion[key]
+            if previous and previous~=value then self:ClearMute();return false end
+        end
+        -- Missing reads do not discard a known location or make the first complete reading a move.
+        for key,value in pairs(region) do self.muteRegion[key]=value end
+    end
+    return true
+end
+
+function M:MuteReminder()
+    self.muteUntil=GetTime()+muteSeconds
+    self.muteRegion=currentRegion() or {}
+    self:Pause()
+    K:After(muteKey,muteSeconds,function()
+        self:ClearMute()
+        self:Refresh()
+    end)
+end
+
 function M:WatchBiome()
     self.events:SetScript("OnUpdate",nil)
     if not self.scope or not K.db.undeadGear.area then return end
@@ -375,6 +533,7 @@ function M:WatchBiome()
         if elapsed<1 then return end
         elapsed=0
         if not self:UpdateScope() then return end
+        if self.muteUntil then return end
         local reason=self:Dependency()
         if reason~=last then last=reason;self:Schedule() end
     end)
@@ -385,10 +544,6 @@ function M:UpdateScope()
     if self.scope~=scope then
         self:Pause()
         self.scope=scope
-        if scope and scope~=self.lastScene then
-            self.context,self.dismissed=nil,nil
-            self.lastScene=scope
-        end
         self:WatchBiome()
         local mover=K.Movers
         local entry=mover.editing and mover.entries.undeadGear
@@ -401,29 +556,19 @@ function M:UpdateScope()
 end
 
 function M:Refresh()
+    local muted=self:IsMuted()
     if not self:UpdateScope() then return end
     if self.previewing then self:Draw(previewRows());return end
+    if muted then return end
     local db=K.db.undeadGear
     if K.PlayerIsDead() then self.frame:Hide();return end
     local kind,label
     if db.target and (db.warn or db.suggest) then kind,label=target() end
     local groups,names={},""
     if db.area then groups,names=area() end
-    local context=(label or "").."|"..names
-    if names~="" then
-        context=context.."|"..(text(call(GetRealZoneText)) or "").."|"..(text(call(GetSubZoneText)) or "")
-    end
-    if self.context~=context then self.dismissed=nil;self.context=context end
     if not kind and not next(groups) then self.frame:Hide();return end
     local rows=self:Scan(kind,label,groups)
-    if rows=="" then
-        if not next(self.pending) then self.dismissed=nil end
-        self.frame:Hide()
-        return
-    end
-    self.signature=context.."\n"..rows
-    if self.signature==self.dismissed then self.frame:Hide();return end
-    self.dismissed=nil
+    if rows=="" then self.frame:Hide();return end
     self:Draw(rows,names)
 end
 function M:Schedule()
@@ -438,12 +583,12 @@ function M:OnEvent(event,id)
     elseif event=="PLAYER_LEAVING_WORLD" then
         self.loading=true
         self.combatStarted=nil
-        self.lastScene=nil
         self:Pause()
     elseif event=="PLAYER_ENTERING_WORLD" then
         self.loading=nil
     end
 
+    if self.muteUntil and (zoneEvents[event] or GetTime()>=self.muteUntil) then self:IsMuted() end
     if not self:UpdateScope() then
         if event=="PLAYER_REGEN_ENABLED" and not self.loading and sceneKey() then
             self:Schedule()
@@ -452,6 +597,7 @@ function M:OnEvent(event,id)
         end
         return
     end
+    if self.muteUntil and not self.previewing then return end
     local db=K.db.undeadGear
     if not (db.target and (db.suggest or db.warn) or db.area) then return end
     if event=="TOOLTIP_DATA_UPDATE" and not (positiveID(id) and self.dataIDs and self.dataIDs[id]) then return end

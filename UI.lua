@@ -1572,7 +1572,7 @@ function U:BuildGearGeneral(parent)
     local preview=button(parent,"预览",130,function() module:Preview() end)
     preview:SetPoint("TOPLEFT",12,-parent.cursor)
     parent.cursor=parent.cursor+46
-    self:Paragraph(parent,"提醒和预览仅在已勾选的场景脱战时可用，地下城和团队副本限 5、10、20 人。可在「UI 编辑」调整位置和字号。")
+    self:Paragraph(parent,"提醒和预览仅在已勾选的场景脱战时可用，地下城和团队副本限 5、10、20 人。点击实际提醒后，同一区域静默 5 分钟。可在「UI 编辑」调整位置和字号。")
     sceneOptions(parent,db,function() module:Apply() end)
 end
 function U:BuildGearTarget(parent)

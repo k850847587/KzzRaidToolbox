@@ -24,7 +24,7 @@ local growthPoints={LEFT="RIGHT",RIGHT="LEFT",UP="BOTTOM",DOWN="TOP"}
 local coordinateLabels={LEFT=L["左侧中心"],RIGHT=L["右侧中心"],BOTTOM=L["下侧中心"],TOP=L["上侧中心"],
     BOTTOMLEFT=L["左下角"],CENTER=L["中心"]}
 local function fixedAnchor(key,db)
-    if key=="cooldownAlerts" then return "CENTER" end
+    if key=="cooldownAlerts" or key=="undeadGear" then return "CENTER" end
     if key=="trinkets" or key=="burstMonitor" or key=="personalBuffs" then return growthPoints[db.growth] or "LEFT" end
     if key=="dbmFullTimers" then return growthPoints[db.growth] or "TOP" end
 end
@@ -72,6 +72,11 @@ function Controller:Position(frame)
         local preview=self.owner:EditorModel()
         local dx,dy=pointOffset(db.point,preview.width,preview.height)
         db.x,db.y=K.Number(db.x,0)-dx,K.Number(db.y,0)-dy
+    elseif self.key=="undeadGear" and (db.point~="CENTER" or db.relative~="CENTER") then
+        local px,py=pointOffset(db.point,self.frame:GetWidth(),self.frame:GetHeight())
+        local rx,ry=pointOffset(db.relative,UIParent:GetWidth(),UIParent:GetHeight())
+        db.x,db.y=K.Number(db.x,0)+rx-px,K.Number(db.y,0)+ry-py
+        db.relative="CENTER"
     end
     db.point=point or db.point
     frame=frame or self.frame
@@ -304,11 +309,6 @@ function M:SampleModel(def)
         local second=row("+1.2k",small,r and {r,g,b,1} or yellow);second.center=true
         second.font=owner and owner.small and sampleText(call(owner.small.GetFont,owner.small))
         width=math.max(100,big*2.5,second.width);first.width,second.width=width,width
-    elseif def.key=="undeadGear" then
-        if not owner:EligibleScene() then return {items={},width=120,height=30} end
-        local size=K.Clamp(db.fontSize,10,32)
-        row("条件装备提醒 · 点击收起",size,K.theme.accent)
-        row("背包 · 黎明之印  亡灵 · 对亡灵的攻击强度提高78点",size)
     elseif def.key=="combatTimer" then
         local first=row(db.format=="HMS" and "00:01:23" or "01:23",K.Clamp(db.fontSize,10,60),db.color)
         first.center=true;first.flags=db.bold and "THICKOUTLINE" or "OUTLINE"
@@ -586,7 +586,7 @@ function M:CreateEntry(def)
     if self.entries[def.key] then return self.entries[def.key] end
     local entry={def=def};self.entries[def.key]=entry
     local box=CreateFrame("Frame",nil,UIParent,"BackdropTemplate");entry.box=box
-    box:SetMovable(true);box:SetClampedToScreen(true);box:SetFrameStrata("DIALOG");box:SetFrameLevel(200)
+    box:SetMovable(true);box:SetClampedToScreen(def.key~="undeadGear");box:SetFrameStrata("DIALOG");box:SetFrameLevel(200)
     entry.content=CreateFrame("Frame",nil,box);entry.content:EnableMouse(false)
     box:EnableMouse(true);box:RegisterForDrag("LeftButton")
     entry.caption=box:CreateFontString(nil,"OVERLAY","GameFontNormal")
