@@ -913,35 +913,14 @@ function U:BuildTotems(parent)
     local function apply() K.Totems:Apply() end
     self:Check(parent,L["启用图腾监控"],function() return K.db.totems.enabled end,
         function(v) K.db.totems.enabled=v;apply() end)
-    local db=K.db.totems
-    local y=parent.cursor
-    local missing=checkbox(parent,L["仅缺失时显示"],function() return db.missingOnly end,function(v)
-        db.missingOnly=v;apply();U:Refresh()
-    end,195)
-    missing:SetPoint("TOPLEFT",8,-y)
-    hint(missing,L["缺少图腾增益时图标发光。吃到增益后，剩余图标自动收拢。"])
-    local directions={{value="LEFT",label=L["向左增长"]},{value="RIGHT",label=L["向右增长"]}}
-    local missingGrowth=dropdown(parent,function() return directions end,
-        function() return K.Totems:Growth(true) end,function(v)
-            if db.missingOnly and K:CanConfigure() then db.missingGrowth=v;apply() end
-        end,158,"KzzRaidToolboxTotemMissingGrowth")
-    missingGrowth:SetPoint("TOPLEFT",352,-y+5)
-    local caption=font(missingGrowth,14)
-    caption:SetPoint("RIGHT",missingGrowth,"LEFT",-12,0);caption:SetText(L["缺失增长方向"])
-    local function updateMissingGrowth()
-        enabled(missingGrowth,db.missingOnly)
-        if not db.missingOnly then missingGrowth.popup:Hide() end
-    end
-    self.refreshers[#self.refreshers+1]=updateMissingGrowth;updateMissingGrowth()
-    parent.cursor=y+38
-    self:Paragraph(parent,L["仅在地下城或团队副本内、队伍有萨满且战斗中显示。只有一名萨满时，仅监控已勾选的风怒图腾。两名及以上时，按下方勾选监控。常规模式下，有增益时显示原色，缺少时褪色发光。"])
+    self:Paragraph(parent,L["仅在地下城或团队副本内、队伍有萨满且战斗中显示。只有一名萨满时，仅监控已勾选的风怒图腾。两名及以上时，按下方勾选监控。图标和简称始终显示。有增益时显示原色，缺少时褪色发光。"])
     local preview=button(parent,L["预览图标（10秒）"],220,function() K.Totems:Preview() end)
     preview:SetPoint("TOPLEFT",12,-parent.cursor);parent.cursor=parent.cursor+46
     self:Range(parent,L["图标大小"],function() return K.db.totems.size end,
         function(v) K.db.totems.size=v;apply() end,16,100)
     self:Range(parent,L["图标间隔"],function() return K.db.totems.spacing end,
         function(v) K.db.totems.spacing=v;apply() end,0,30)
-    self:Choice(parent,L["常规增长方向"],{{key="RIGHT",name=L["向右"]},{key="LEFT",name=L["向左"]}},
+    self:Choice(parent,L["图标增长方向"],{{key="RIGHT",name=L["向右"]},{key="LEFT",name=L["向左"]}},
         function() return K.db.totems.growth end,function(v) K.db.totems.growth=v;apply() end)
     local reset=button(parent,L["重置图标位置"],190,function() K.Totems:ResetPosition() end)
     reset:SetPoint("TOPLEFT",12,-parent.cursor);parent.cursor=parent.cursor+46

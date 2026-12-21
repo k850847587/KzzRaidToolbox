@@ -1,7 +1,7 @@
 local addonName,K=...
 local L = K.L
 _G.KzzRaidToolbox=K
-K.name,K.version=addonName,"1.12.67"
+K.name,K.version=addonName,"1.12.68"
 K.teamBuffMaxPerLine=10
 K.theme={accent={233/255,99/255,115/255,1},hex="e96373"}
 K.icon="Interface\\AddOns\\KzzRaidToolbox\\Media\\KzzIcon"
@@ -22,7 +22,7 @@ K.defaults={schema=1,minimap={shown=true,angle=245},window={},editor={texture="S
         selected={armor=true,faerie=true,demoralizing=true,wisdom=true},point="LEFT",relative="CENTER",x=-420,y=54},
     targetDebuffMitigation={enabled=true,locked=true,growth="RIGHT",point="LEFT",relative="CENTER",x=-420,y=20},
     targetDebuffPlayers={enabled=true},
-    totems={enabled=true,missingOnly=false,locked=true,size=31,spacing=4,growth="RIGHT",
+    totems={enabled=true,locked=true,size=31,spacing=4,growth="RIGHT",
         selected={earth=true,agility=true,windfury=true,mana=true},order={"earth","agility","windfury","mana"},
         point="CENTER",relative="CENTER",x=0,y=-160},
     preparation={auctionListNames={},enabled=true,collapsed=false,locked=true,fontSize=14,columns=2,columnGap=24,showMaterials=true,
@@ -193,7 +193,8 @@ K.frame:SetScript("OnEvent",function(_,event,...)
             checklist.catNaturalFlaskDefaultApplied=true
         end
         local totems=K.db.totems
-        if totems.missingGrowth==nil then totems.missingGrowth=totems.growth end
+        if totems.missingOnly then totems.growth=totems.missingGrowth or totems.growth end
+        totems.missingOnly=nil
         local trinkets=K.db.trinkets
         if not trinkets.crusaderICDMigrated then
             -- Zero was previously the default. An explicit zero after this migration still disables the timer.
