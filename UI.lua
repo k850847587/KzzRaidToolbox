@@ -1552,29 +1552,29 @@ end
 function U:BuildGearGeneral(parent)
     local db=K.db.undeadGear
     local module=K.UndeadGear
-    self:Section(parent,"条件装备提醒")
-    self:Range(parent,"文字大小",function() return db.fontSize end,function(v)
+    self:Section(parent,L["条件装备提醒"])
+    self:Range(parent,L["文字大小"],function() return db.fontSize end,function(v)
         db.fontSize=v
         module:Apply()
     end,10,32)
-    local preview=button(parent,"预览",130,function() module:Preview() end)
+    local preview=button(parent,L["预览"],130,function() module:Preview() end)
     preview:SetPoint("TOPLEFT",12,-parent.cursor)
     parent.cursor=parent.cursor+46
-    self:Paragraph(parent,"提醒和预览仅在已勾选的场景脱战时可用，地下城和团队副本限 5、10、20 人。点击实际提醒后，同一区域静默 5 分钟。可在「UI 编辑」调整位置和字号。")
+    self:Paragraph(parent,L["提醒和预览仅在已勾选的场景脱战时可用，地下城和团队副本限 5、10、20 人。点击实际提醒后，同一区域静默 5 分钟。可在「UI 编辑」调整位置和字号。"])
     sceneOptions(parent,db,function() module:Apply() end)
 end
 function U:BuildGearTarget(parent)
-    self:Section(parent,"目标类型")
-    gearOption(self,parent,"target","启用目标类型提醒")
-    gearOption(self,parent,"suggest","列出身上和背包中匹配当前可攻击目标的装备")
-    gearOption(self,parent,"warn","63 级或 ?? 级非亡灵敌人提醒换下亡灵专用装备")
+    self:Section(parent,L["目标类型"])
+    gearOption(self,parent,"target",L["启用目标类型提醒"])
+    gearOption(self,parent,"suggest",L["列出身上和背包中匹配当前可攻击目标的装备"])
+    gearOption(self,parent,"warn",L["63 级或 ?? 级非亡灵敌人提醒换下亡灵专用装备"])
 end
 function U:BuildGearArea(parent)
-    self:Section(parent,"区域加成")
+    self:Section(parent,L["区域加成"])
     local reason=K.UndeadGear:Dependency()
     if reason then self:Paragraph(parent,reason);return end
-    gearOption(self,parent,"area","启用区域加成提醒")
-    gearOption(self,parent,"outputOnly","仅提示输出加成")
+    gearOption(self,parent,"area",L["启用区域加成提醒"])
+    gearOption(self,parent,"outputOnly",L["仅提示输出加成"])
 end
 
 function U:CreateEditor()
@@ -1605,8 +1605,8 @@ function U:CreateEditor()
         entry.model=mover:SampleModel(entry.def)
         mover:Select("undeadGear")
     end
-    controls.smaller=button(f,"字 −",50,function() adjust(-1) end)
-    controls.larger=button(f,"字 +",50,function() adjust(1) end)
+    controls.smaller=button(f,L["字 −"],50,function() adjust(-1) end)
+    controls.larger=button(f,L["字 +"],50,function() adjust(1) end)
     controls.smaller:SetPoint("TOPLEFT",18,-coordinatesTop-110)
     controls.larger:SetPoint("TOPRIGHT",-18,-coordinatesTop-110)
     local function field(label,x,y,width)
@@ -1679,10 +1679,10 @@ local pages={
         {key="display",name=L["显示设置"],build="BuildConsumables"},
         {key="potions",name=L["药剂选项"],build="BuildConsumableRules"},
         {key="order",name=L["图标排序"],build="BuildConsumableOrder"}}},
-    {key="undeadGear",name="条件装备提醒",description="目标类型与区域加成",tabs={
-        {key="general",name="通用",build="BuildGearGeneral"},
-        {key="target",name="目标类型",build="BuildGearTarget"},
-        {key="area",name="区域加成",build="BuildGearArea"}}},
+    {key="undeadGear",name=L["条件装备提醒"],description=L["目标类型与区域加成"],tabs={
+        {key="general",name=L["通用"],build="BuildGearGeneral"},
+        {key="target",name=L["目标类型"],build="BuildGearTarget"},
+        {key="area",name=L["区域加成"],build="BuildGearArea"}}},
     {key="trinkets",name=L["饰品监控"],description=L["可用提示、触发发光与冷却"],tabs={
         {key="monitor",name=L["监控设置"],build="BuildTrinkets"},
         {key="gear",name=L["装备监控"],build="BuildEquipmentMonitor"},

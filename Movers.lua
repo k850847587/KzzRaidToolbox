@@ -13,7 +13,7 @@ M.definitions={
     {key="targetDebuffMitigation",title=L["目标 Debuff · 减伤"],module="TargetDebuffMitigation"},
     {key="threat",title=L["仇恨显示"],module="ThreatDisplay"},
     {key="cooldownAlerts",title=L["冷却就绪提示"],module="CooldownAlerts"},
-    {key="undeadGear",title="条件装备提醒",module="UndeadGear"},
+    {key="undeadGear",title=L["条件装备提醒"],module="UndeadGear"},
     {key="combatTimer",title=L["战斗计时"],module="CombatTimer"},
     {key="preparation",title=L["副本材料药剂清单"],module="Preparation"},
 }

@@ -153,9 +153,9 @@ function M:Dependency()
     local e=EllesmereUI
     local ns=e and e._ModuleNS and e._ModuleNS.EllesmereUIForeverEssentials
     if not (ns and ns.CurrentBiomes and e.GameName and e._Biome and e._Biome.Get) then
-        return "请安装并启用 EUI 和 Forever 基础。"
+        return L["请安装并启用 EUI 和 Forever 基础。"]
     end
-    if call(e._Biome.Get,"enabled")~=true then return "请在 EUI 的 Forever 基础启用「显示当前生物群系」。" end
+    if call(e._Biome.Get,"enabled")~=true then return L["请在 EUI 的 Forever 基础启用「显示当前生物群系」。"] end
     return nil,ns
 end
 local function area()
@@ -348,7 +348,7 @@ function M:Scan(kind,label,groups)
         local name=lines[1] and text(lines[1].leftText) or text(info) or fixed and fixed.name
         if not name then return end
         local function add(reason)
-            local row=(worn and "身上 · " or "背包 · ")..name.."  |cffffcf82"..reason.."|r"
+            local row=(worn and L["身上 · "] or L["背包 · "])..name.."  |cffffcf82"..reason.."|r"
             if not seen[row] then rows[#rows+1]=row;seen[row]=true end
         end
         local undead,other,described=fixed~=nil,false,false
@@ -378,9 +378,9 @@ function M:Scan(kind,label,groups)
                 end
             end
         end
-        if kind==6 and fixed and db.suggest and not described then add("亡灵专用 · #"..id) end
+        if kind==6 and fixed and db.suggest and not described then add(L["亡灵专用 · #"]..id) end
         if kind and kind~=6 and db.warn and worn and undead and not other and targetLevelEligible() then
-            add("当前为"..label.."，亡灵专属加成不生效")
+            add(L["当前为"]..label..L["，亡灵专属加成不生效"])
         end
     end
     for slot=1,19 do
@@ -409,7 +409,7 @@ end
 local function layoutBody(body,rows,names,preview)
     local size=K.Clamp(K.db.undeadGear.fontSize,10,32)
     local width=math.floor(math.min(UIParent:GetWidth()-40,math.max(430,size*32)))
-    local title=preview and "条件装备提醒 · 预览 · 点击收起" or "条件装备提醒 · 点击收起"
+    local title=preview and L["条件装备提醒 · 预览 · 点击收起"] or L["条件装备提醒 · 点击收起"]
     if names and names~="" then title=title.."  "..names end
     body:SetFont(STANDARD_TEXT_FONT,size,"OUTLINE")
     body:SetWidth(width-24)
@@ -418,7 +418,7 @@ local function layoutBody(body,rows,names,preview)
 end
 
 local function previewRows()
-    return "背包 · "..L["黎明之印"].."  |cffffcf82亡灵 · 对亡灵的攻击强度提高78点|r"
+    return L["背包 · "]..L["黎明之印"]..L["  |cffffcf82亡灵 · 对亡灵的攻击强度提高78点|r"]
 end
 
 function M:Create()
@@ -442,7 +442,7 @@ function M:Create()
     end)
     f:Hide()
     self.drag=K.Movers:Create(f,self,function() return K.db.undeadGear end,
-        "条件装备提醒","KzzConditionalGearMover",function() return K:CanConfigure() end)
+        L["条件装备提醒"],"KzzConditionalGearMover",function() return K:CanConfigure() end)
     f:SetClampedToScreen(false)
     self.drag:Position()
 end
