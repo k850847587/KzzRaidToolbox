@@ -16,8 +16,8 @@ local coordinates={TOPLEFT={0,1},TOP={.5,1},TOPRIGHT={1,1},LEFT={0,.5},CENTER={.
     BOTTOMLEFT={0,0},BOTTOM={.5,0},BOTTOMRIGHT={1,0}}
 local layoutTemplate="DisableUntrustedLayoutScriptsTemplate"
 local sides={
-    RIGHT={near="TOPLEFT",bottomNear="BOTTOMLEFT"},
-    LEFT={near="TOPRIGHT",bottomNear="BOTTOMRIGHT"},
+    RIGHT={near="TOPLEFT",far="TOPRIGHT",bottomNear="BOTTOMLEFT",bottomFar="BOTTOMRIGHT",sign=1},
+    LEFT={near="TOPRIGHT",far="TOPLEFT",bottomNear="BOTTOMRIGHT",bottomFar="BOTTOMLEFT",sign=-1},
 }
 local function call(fn,...)
     if type(fn)~="function" then return end
@@ -59,8 +59,11 @@ function T:Move(key,step)
     local order={};for i,def in ipairs(list) do order[i]=def.key end
     K.db.totems.order=order;self:Apply()
 end
+function T:GrowthKey()
+    return K.db.totems.missingOnly and "missingGrowth" or "growth"
+end
 function T:Growth()
-    local direction=K.db.totems.growth
+    local direction=K.db.totems[self:GrowthKey()]
     return direction=="LEFT" and "LEFT" or "RIGHT"
 end
 function T:IconLayout(rows)
@@ -142,8 +145,10 @@ function Row:Button(def)
     b:SetScript("OnLeave",function() GameTooltip:Hide() end)
     self.buttons[def.key]=b;return b
 end
-local function createAuraContainer(parent)
-    local container=CreateFrame("AuraContainer",nil,parent,"CustomAuraContainerTemplate")
+local function createAuraContainer(parent,compact)
+    local template="CustomAuraContainerTemplate"
+    if compact then template=template..", "..layoutTemplate end
+    local container=CreateFrame("AuraContainer",nil,parent,template)
     container:EnableMouse(false)
     container:SetEnabled(false)
     if container.SetAuraProcessingPolicy and CustomAuraContainerAuraProcessingPolicy then
@@ -166,7 +171,12 @@ function Row:Track(container,active)
     return ok
 end
 function Row:TrackAuras(active)
-    return not self.container or self:Track(self.container,active)
+    local ready=true
+    if self.container and not self:Track(self.container,active and not self.missingOnly) then ready=false end
+    for _,b in pairs(self.buttons) do
+        if b.presence and not self:Track(b.presence,active and self.missingOnly and b.selected) then ready=false end
+    end
+    return ready
 end
 function Row:Prepare(def,b)
     local container=self.container
@@ -193,6 +203,33 @@ function Row:Prepare(def,b)
     if not ok then self.nativeError=K.Text(err) end
     return ok
 end
+function Row:PlaceMissing(def,b,previous,side,size,step)
+    local width,height=step+1,size+1
+    local presence=b.presence
+    -- The native group grows from 1x1 on a match. That closes the clip
+    -- and leaves the next icon immediately after the last missing buff.
+    if not presence then
+        presence=createAuraContainer(self.frame,true)
+        presence:SetSize(1,1)
+        presence:SetPoint(side.far,previous,side.near,side.sign*width,0)
+        presence:AddAuraGroup("present","HELPFUL",{
+            candidateFilters=auraCandidates(def),maxFrameCount=1,
+            layout={elementWidth=width,elementHeight=height},
+            initializeFrame=function(slot) slot:EnableMouse(false) end,
+        })
+        b.presence=presence
+    else
+        if b.presenceWidth~=width or b.presenceHeight~=height then
+            presence:SetAuraGroupLayout("present",{elementWidth=width,elementHeight=height})
+        end
+        presence:ClearAllPoints()
+        presence:SetPoint(side.far,previous,side.near,side.sign*width,0)
+    end
+    b.presenceWidth,b.presenceHeight=width,height
+    b.clip:SetPoint(side.near,presence,side.bottomFar,-side.sign*width,1)
+    b.clip:SetPoint(side.bottomFar,previous,side.near,side.sign*size,-size)
+    return presence
+end
 function T:Anchor()
     if self.moving then return end
     local db=K.db.totems;local old=coordinates[db.point] or coordinates.CENTER
@@ -211,7 +248,8 @@ end
 function Row:Layout(list)
     self:Hide()
     self.list=list
-    local width,height,positions,size=T:IconLayout(list)
+    self.missingOnly=K.db.totems.missingOnly==true
+    local width,height,positions,size,gap=T:IconLayout(list)
     labelFont:SetFont(GameFontNormal:GetFont(),T:LabelSize(size),"OUTLINE")
     local frame=self.frame
     local side=sides[T:Growth()]
@@ -220,15 +258,32 @@ function Row:Layout(list)
     frame:SetPoint(side.near,frame:GetParent(),side.near)
     self.ready=true;self.nativeError=nil
 
+    local previous=frame
     for _,b in pairs(self.buttons) do b.selected=false end
     for _,def in ipairs(self.list) do
         local b=self:Button(def);b.selected=true
         b:SetSize(size,size);b:ClearAllPoints();b:SetPoint(side.bottomNear,b.clip,side.bottomNear)
         b.clip:ClearAllPoints()
         b.glow:SetScale(size/K.EdgeGlow.canvasSize)
-        placeFixed(b.clip,frame,positions[def.key].x,size)
-        if not self:Prepare(def,b) then self.ready=false end
+        b:EnableMouse(not self.missingOnly)
+        if self.missingOnly then
+            if self.ready then
+                local ok,result=pcall(self.PlaceMissing,self,def,b,previous,side,size,size+gap)
+                if ok then previous=result else self.ready=false;self.nativeError=K.Text(result) end
+            end
+        else
+            placeFixed(b.clip,frame,positions[def.key].x,size)
+            if not self:Prepare(def,b) then self.ready=false end
+        end
         b:Show()
+    end
+    if self.missingOnly and not self.ready then
+        -- Keep the manual positioning preview usable even if native filtering failed.
+        for _,def in ipairs(self.list) do
+            local clip=self.buttons[def.key].clip
+            clip:ClearAllPoints()
+            placeFixed(clip,frame,positions[def.key].x,size)
+        end
     end
     for _,b in pairs(self.buttons) do
         if not b.selected then
@@ -238,7 +293,7 @@ function Row:Layout(list)
     end
     if not self.container then return end
     for key,enabled in pairs(self.nativeSlots) do
-        local show=self.ready and self.buttons[key].selected
+        local show=self.ready and not self.missingOnly and self.buttons[key].selected
         if show~=enabled then
             local ok,err=pcall(self.container.SetAuraSlotEnabled,self.container,key,show)
             if not ok then
@@ -278,7 +333,7 @@ function Row:Display(preview)
     if not self:TrackAuras(not preview) then return false end
     for i,def in ipairs(self.list) do
         local b=self.buttons[def.key]
-        local previewPresent=preview and i%2==1
+        local previewPresent=preview and not self.missingOnly and i%2==1
         b.preview:SetShown(previewPresent)
         showGlow(b.glow,b.animation,not previewPresent)
     end

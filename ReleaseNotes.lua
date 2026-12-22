@@ -4,18 +4,18 @@ K.ReleaseNotes=M
 
 -- Keep the two delivery logs identical to these in-game entries.
 M.notes={
-    zhCN=[=[KZZ 打本工具箱 1.12.76
+    zhCN=[=[KZZ 打本工具箱 1.12.77
 2026-12-22
 
-• 条件装备提醒仅在选中敌对的问号等级或 63 级首领时检查。清空目标或切到普通目标时收起旧提醒。
-• 同时出现换上与换下建议时，以空行分隔两组。点击收起仍静默 5 分钟。
-• 队伍有萨满且在副本战斗中时，图腾监控显示所有已勾选项。有增益时彩色，缺少时褪色发光，两种状态都显示简称。]=],
-    enUS=[=[KZZ Raid Toolbox 1.12.76
+• 图腾监控恢复「仅缺失时显示」。开启后只显示没有吃到增益的已勾选图腾，吃到增益后剩余图标自动收拢。
+• 关闭该选项时显示全部已勾选图腾，队伍只有一名萨满时也一样。没有旧开关记录的存档默认全显示。
+• 可在设置搜索中输入「仅缺失时显示」或「只显示没吃到的」打开图腾监控。]=],
+    enUS=[=[KZZ Raid Toolbox 1.12.77
 December 22, 2026
 
-• Conditional gear checks require a hostile skull-level or level 63 boss target. Clearing your target or switching to a regular enemy closes the alert.
-• A blank line separates equip and remove suggestions when both are present. Dismissing the alert still mutes it for five minutes.
-• Totem Tracking shows all selected totems during instance combat with a shaman in the group. Icons stay labeled and are in color with the buff or gray and glowing without it.]=],
+• Restored Show missing only in Totem Tracking. It shows selected totems whose buffs are missing and closes the gaps as buffs are gained.
+• Turn it off to show every selected totem, including in groups with one shaman. Profiles without a saved choice default to showing all selected totems.
+• Search settings for Show missing only to open Totem Tracking.]=],
 }
 
 local function newer(current,previous)

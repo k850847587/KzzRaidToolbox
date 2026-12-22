@@ -897,10 +897,15 @@ function U:UpdateRules(parent)
     if self.currentContent==parent then self.scroll:SyncScrollBar() end
 end
 function U:BuildTotems(parent)
-    local function apply() K.Totems:Apply() end
-    self:Check(parent,L["启用图腾监控"],function() return K.db.totems.enabled end,
-        function(v) K.db.totems.enabled=v;apply() end)
-    self:Paragraph(parent,L["仅在地下城或团队副本内、队伍有萨满且战斗中显示。每个已勾选的图腾始终显示图标和简称。有增益时显示原色，缺少时褪色发光。"])
+    local db=K.db.totems
+    local totems=K.Totems
+    local function apply() totems:Apply() end
+    self:Check(parent,L["启用图腾监控"],function() return db.enabled end,
+        function(v) db.enabled=v;apply() end)
+    self:Check(parent,L["仅缺失时显示"],function() return db.missingOnly end,
+        function(v) db.missingOnly=v;apply();self:Refresh() end,
+        L["开启后只显示没吃到的已勾选图腾，吃到增益后剩余图标自动收拢。关闭后显示全部已勾选图腾。"])
+    self:Paragraph(parent,L["仅在地下城或团队副本内、队伍有萨满且战斗中显示。有增益时显示原色，缺少时褪色发光。"])
     local preview=button(parent,L["预览图标（10秒）"],220,function() K.Totems:Preview() end)
     preview:SetPoint("TOPLEFT",12,-parent.cursor);parent.cursor=parent.cursor+46
     self:Range(parent,L["图标大小"],function() return K.db.totems.size end,
@@ -908,7 +913,7 @@ function U:BuildTotems(parent)
     self:Range(parent,L["图标间隔"],function() return K.db.totems.spacing end,
         function(v) K.db.totems.spacing=v;apply() end,0,30)
     self:Choice(parent,L["图标增长方向"],{{key="RIGHT",name=L["向右"]},{key="LEFT",name=L["向左"]}},
-        function() return K.db.totems.growth end,function(v) K.db.totems.growth=v;apply() end)
+        function() return totems:Growth() end,function(v) db[totems:GrowthKey()]=v;apply() end)
     local reset=button(parent,L["重置图标位置"],190,function() K.Totems:ResetPosition() end)
     reset:SetPoint("TOPLEFT",12,-parent.cursor);parent.cursor=parent.cursor+46
     self:Section(parent,L["监控图腾与顺序"])
@@ -1762,7 +1767,8 @@ local pages={
         {key="bigColors",name=L["大字颜色"],build="BuildThreatBigColors"},
         {key="smallColors",name=L["小字颜色"],build="BuildThreatSmallColors"}}},
 
-    {key="totems",name=L["图腾监控"],description=L["战斗中的萨满图腾增益"],build="BuildTotems"},
+    {key="totems",name=L["图腾监控"],description=L["战斗中的萨满图腾增益"],build="BuildTotems",
+        searchTerms={"仅缺失时显示","僅缺失時顯示","只显示没吃到的","missing totem","show missing only"}},
     {key="targetDebuffs",name=L["目标 Debuff 监控"],description=L["怪物减益与敌对玩家防御效果"],tabs={
         {key="monsters",name=L["怪物 NPC"],build="BuildTargetDebuffMonsters"},
         {key="players",name=L["敌对玩家"],build="BuildTargetDebuffPlayers"},
@@ -1786,6 +1792,48 @@ if K.DBMEnhancement then
         {key="full",name=L["全程计时条"],build="BuildDBMFullTimers"}}})
 end
 U.pageDefinitions=pages
+
+function U:FindSettings(query)
+    query=query:match("^%s*(.-)%s*$"):lower()
+    if query=="" then return end
+    local function matches(value) return value and value:lower():find(query,1,true) end
+    for _,page in ipairs(pages) do
+        if matches(page.name) then return page.key end
+        for _,tab in ipairs(page.tabs or {}) do
+            if matches(tab.name) then return page.key,tab.key end
+        end
+        for _,term in ipairs(page.searchTerms or {}) do
+            if matches(term) then return page.key end
+        end
+    end
+end
+
+function U:CreateSettingsSearch(parent)
+    local input=CreateFrame("EditBox",nil,parent,"BackdropTemplate")
+    panel(input,.03,.032,.04,1)
+    input:SetSize(210,30);input:SetPoint("BOTTOMLEFT",220,13)
+    input:SetFont(GameFontNormal:GetFont(),14,"OUTLINE")
+    input:SetTextInsets(9,9,1,1);input:SetAutoFocus(false)
+    local placeholder=font(input,14,{.55,.61,.68})
+    placeholder:SetPoint("LEFT",9,0);placeholder:SetText(L["搜索设置"])
+    local status=font(parent,12,{.64,.69,.76})
+    status:SetPoint("LEFT",input,"RIGHT",108,0)
+    local function search()
+        local key,tab=self:FindSettings(input:GetText())
+        input:ClearFocus()
+        status:SetText(key and "" or L["未找到设置"])
+        if key then self:Select(key,tab) end
+    end
+    input:SetScript("OnTextChanged",function(owner)
+        placeholder:SetShown(owner:GetText()=="")
+        status:SetText("")
+    end)
+    input:SetScript("OnEnterPressed",search)
+    input:SetScript("OnEscapePressed",function(owner) owner:ClearFocus() end)
+    local submit=button(parent,L["搜索"],82,search)
+    submit:SetPoint("LEFT",input,"RIGHT",8,0)
+end
+
 function U:Create()
     if self.frame then return end
     local f=CreateFrame("Frame","KzzRaidToolboxWindow",UIParent,"BackdropTemplate")
@@ -1827,6 +1875,7 @@ function U:Create()
     local reload=button(f,L["重载界面"],116,function() ReloadUI() end);reload:SetPoint("BOTTOMRIGHT",-22,13)
     self.editorButton=button(f,L["UI 编辑"],178,function() K.Movers:OpenEditor() end)
     self.editorButton:SetSize(178,43);self.editorButton:SetPoint("BOTTOMLEFT",18,4)
+    self:CreateSettingsSearch(f)
     local w=K.db.window
     if w.point and w.relative and type(w.x)=="number" and type(w.y)=="number" then
         f:ClearAllPoints();f:SetPoint(w.point,UIParent,w.relative,w.x,w.y)
