@@ -1,10 +1,10 @@
 local addonName,K=...
 local L = K.L
 _G.KzzRaidToolbox=K
-K.name,K.version=addonName,"1.12.74"
+K.name,K.version=addonName,"1.12.75"
 K.teamBuffMaxPerLine=10
 K.theme={accent={233/255,99/255,115/255,1},hex="e96373"}
-K.icon="Interface\\AddOns\\KzzRaidToolbox\\Media\\KzzIcon"
+K.icon="Interface\\AddOns\\KzzRaidToolbox\\Media\\KzzIcon.tga"
 K.media={solid="Interface\\AddOns\\KzzRaidToolbox\\Media\\Solid"}
 K.modules,K.listeners,K.signals={},{},{}
 K.defaults={schema=1,minimap={shown=true,angle=245},window={},editor={texture="Solid",step=1,selected="teamBuffs"},
@@ -173,6 +173,7 @@ end
 K.frame=CreateFrame("Frame")
 K.frame:SetScript("OnEvent",function(_,event,...)
     if event=="ADDON_LOADED" and ...==addonName and not K.db then
+        K.existingProfile=type(KzzRaidToolboxDB)=="table" and next(KzzRaidToolboxDB)~=nil
         KzzRaidToolboxDB=type(KzzRaidToolboxDB)=="table" and KzzRaidToolboxDB or {}
         KzzRaidToolboxDB.walkDrink=nil
         local freshTarget=type(KzzRaidToolboxDB.targetDebuffs)~="table"
@@ -213,7 +214,11 @@ K.frame:SetScript("OnEvent",function(_,event,...)
         for _,module in ipairs(K.modules) do if module.init then module.init() end end
     end
     for _,callback in pairs(K.listeners[event] or {}) do callback(event,...) end
-    if event=="PLAYER_LOGIN" then K:After("startup",.5,function() K:Apply();K.ready=true end) end
+    if event=="PLAYER_LOGIN" then K:After("startup",.5,function()
+        K:Apply()
+        K.ready=true
+        if K.ReleaseNotes then K.ReleaseNotes:OnLogin() end
+    end) end
 end)
 K.frame:RegisterEvent("ADDON_LOADED");K.frame:RegisterEvent("PLAYER_LOGIN")
 SLASH_KZZRAIDTOOLBOX1="/kzzfb"

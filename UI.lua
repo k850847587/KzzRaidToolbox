@@ -70,7 +70,14 @@ local function checkbox(parent,text,get,set,width,isolated)
         b.sync=true;b:SetChecked(get() and true or false);b.mark:SetShown(b:GetChecked());b.sync=false
     end
     b:SetScript("OnClick",function()
-        if not b.sync then b.mark:SetShown(b:GetChecked());if K:CanConfigure() then set(b:GetChecked() and true or false) else b.refresh() end end
+        if b.sync then return end
+        b.mark:SetShown(b:GetChecked())
+        if K:CanConfigure() then
+            set(b:GetChecked() and true or false)
+            if K.Movers and K.Movers.editing then K.Movers:SyncEntries() end
+        else
+            b.refresh()
+        end
     end)
     b:SetScript("OnEnter",function() b:SetBackdropBorderColor(unpack(theme.accent)) end)
     b:SetScript("OnLeave",function() b:SetBackdropBorderColor(.23,.16,.19,1) end)
@@ -1560,14 +1567,14 @@ function U:BuildGearGeneral(parent)
     local preview=button(parent,L["预览"],130,function() module:Preview() end)
     preview:SetPoint("TOPLEFT",12,-parent.cursor)
     parent.cursor=parent.cursor+46
-    self:Paragraph(parent,L["提醒和预览仅在已勾选的场景脱战时可用，地下城和团队副本限 5、10、20 人。点击实际提醒后，同一区域静默 5 分钟。可在「UI 编辑」调整位置和字号。"])
+    self:Paragraph(parent,L["提醒和预览仅在已勾选的场景脱战时可用，地下城和团队副本限 5、10、20 人。点击实际提醒后静默 5 分钟。可在「UI 编辑」调整位置和字号。"])
     sceneOptions(parent,db,function() module:Apply() end)
 end
 function U:BuildGearTarget(parent)
     self:Section(parent,L["目标类型"])
     gearOption(self,parent,"target",L["启用目标类型提醒"])
-    gearOption(self,parent,"suggest",L["列出身上和背包中匹配当前可攻击目标的装备"])
-    gearOption(self,parent,"warn",L["63 级或 ?? 级非亡灵敌人提醒换下亡灵专用装备"])
+    gearOption(self,parent,"suggest",L["选中匹配的首领时提醒换上背包中的装备"])
+    gearOption(self,parent,"warn",L["未选中匹配的首领时提醒换下身上的装备"])
 end
 function U:BuildGearArea(parent)
     self:Section(parent,L["区域加成"])
@@ -1575,6 +1582,34 @@ function U:BuildGearArea(parent)
     if reason then self:Paragraph(parent,reason);return end
     gearOption(self,parent,"area",L["启用区域加成提醒"])
     gearOption(self,parent,"outputOnly",L["仅提示输出加成"])
+end
+
+function U:ShowReleaseNotes(notes)
+    local f=self.releaseNotesFrame
+    if not f then
+        f=CreateFrame("Frame","KzzRaidToolboxReleaseNotes",UIParent,"BackdropTemplate")
+        self.releaseNotesFrame=f
+        f:SetPoint("CENTER")
+        f:SetFrameStrata("DIALOG")
+        f:SetClampedToScreen(true)
+        f:EnableMouse(true)
+        panel(f,.034,.038,.05,1)
+        local title=font(f,18,theme.accent)
+        title:SetPoint("TOPLEFT",18,-16);title:SetText(L["更新日志"])
+        f.body=font(f,14)
+        f.body:SetPoint("TOPLEFT",18,-47)
+        f.body:SetJustifyH("LEFT")
+        f.body:SetWordWrap(true)
+        local close=button(f,L["关闭"],100,function() f:Hide() end)
+        close:SetPoint("BOTTOM",0,13)
+        table.insert(UISpecialFrames,"KzzRaidToolboxReleaseNotes")
+    end
+    local width=math.min(590,UIParent:GetWidth()-32)
+    f.body:SetWidth(width-36)
+    f.body:SetText(notes)
+    f:SetSize(width,f.body:GetStringHeight()+104)
+    f:Show()
+    return f:IsShown()
 end
 
 function U:CreateEditor()
@@ -1648,7 +1683,28 @@ function U:CreateEditor()
     controls.reset:SetPoint("TOPLEFT",18,-coordinatesTop-188)
     controls.finish=button(f,L["完成编辑"],304,function() mover:CloseEditor(true) end)
     controls.finish:SetPoint("TOPLEFT",18,-coordinatesTop-226)
-    controls.message=font(f,12,{.65,.7,.76});controls.message:SetPoint("BOTTOMLEFT",18,9);controls.message:SetText(L["编辑预览 · 位置自动保存"])
+    controls.message=font(f,12,{.65,.7,.76});controls.message:SetPoint("BOTTOMLEFT",18,9);controls.message:SetText(L["方向键微调 · 位置自动保存"])
+    local arrows={UP={0,1},DOWN={0,-1},LEFT={-1,0},RIGHT={1,0}}
+    if f.EnableKeyboard and f.SetPropagateKeyboardInput then
+        f:EnableKeyboard(true)
+        f:SetPropagateKeyboardInput(true)
+        f:SetScript("OnKeyDown",function(owner,key)
+            if not K:CanConfigure() then return end
+            local delta=arrows[key]
+            local focused=(GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus())
+                or controls.x.editing or controls.y.editing or controls.step.editing
+            local entry=mover.entries[mover.selected]
+            local moved=delta and mover.editing and entry and entry.box:IsShown() and not entry.dragging
+                and not focused and not (IsModifierKeyDown and IsModifierKeyDown()) and mover:Nudge(delta[1],delta[2])
+            owner:SetPropagateKeyboardInput(not moved)
+        end)
+        f:SetScript("OnKeyUp",function(owner)
+            if K:CanConfigure() then owner:SetPropagateKeyboardInput(true) end
+        end)
+        f:SetScript("OnShow",function(owner)
+            if K:CanConfigure() then owner:SetPropagateKeyboardInput(true) end
+        end)
+    end
     f:SetScript("OnHide",function() if mover.editing then mover:CloseEditor(true) end end)
     K:Subscribe("UI_EDITOR",self,function() U:RefreshEditor() end)
 end
@@ -1660,7 +1716,17 @@ function U:RefreshEditor()
     if self.editorSelected~=mover.selected then
         c.x:ClearFocus();c.y:ClearFocus();self.editorSelected=mover.selected
     end
-    for key,row in pairs(c.rows) do row.selected=key==mover.selected;paint(row) end
+    local visible=0
+    for _,def in ipairs(mover.definitions) do
+        local row=c.rows[def.key]
+        local enabled=mover:EntryEnabled(def)
+        row:SetShown(enabled and true or false)
+        if enabled then
+            row:SetPoint("TOPLEFT",18,-48-visible*30)
+            visible=visible+1
+            row.selected=def.key==mover.selected;paint(row)
+        end
+    end
     local origin=mover:CoordinateLabel(mover.selected).." "
     c.x.caption:SetText(origin.."X");c.y.caption:SetText(origin.."Y")
     local x,y=mover:Coordinates()

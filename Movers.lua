@@ -527,7 +527,8 @@ function M:UpdateEntry(entry)
     self:PaintEntry(entry)
 end
 function M:Select(key)
-    if not self.editing or not self.entries[key] then return false end
+    local entry=self.entries[key]
+    if not self.editing or not entry or not entry.box:IsShown() then return false end
     self.selected=key;K.db.editor.selected=key
     for _,entry in pairs(self.entries) do self:PaintEntry(entry) end
     self:UpdateEntry(self.entries[key]);K:Signal("UI_EDITOR");return true
@@ -601,29 +602,69 @@ function M:CreateEntry(def)
     box:SetScript("OnHide",function() self:FinishEntry(entry,false) end)
     box:Hide();return entry
 end
+function M:EntryEnabled(def)
+    local module=K[def.module]
+    local db=K.db[def.key]
+    if not module or not db then return false end
+    if def.key=="undeadGear" then return module:Enabled() end
+    if def.parent and K.db[def.parent].enabled~=true then return false end
+    return db.enabled==true
+end
+
+function M:SyncEntries()
+    if not self.editing or not K:CanConfigure() then return end
+    local first
+    for _,def in ipairs(self.definitions) do
+        local module=K[def.module]
+        local entry=self.entries[def.key]
+        if self:EntryEnabled(def) then
+            first=first or def.key
+            if not entry or not entry.box:IsShown() then
+                if type(module.Create)=="function" then module:Create() end
+                local db,c=K.db[def.key],self.controllers[def.key]
+                db.locked=true
+                if c then
+                    if self:IsBottomLeft(def.key) then
+                        self:AnchorBottomLeft(c.frame,db);c:Position()
+                    elseif fixedAnchor(def.key,db) then
+                        c:Position()
+                    end
+                    c:Update(false)
+                    c.editorAlpha=number(call(c.frame.GetAlpha,c.frame)) or 1
+                    c.frame:SetAlpha(0)
+                end
+                entry=self:CreateEntry(def)
+            end
+            if not entry.dragging then
+                entry.model=self:SampleModel(def)
+                self:UpdateEntry(entry)
+                entry.box:Show()
+            end
+        elseif entry and entry.box:IsShown() then
+            entry.box:Hide()
+            local c=self.controllers[def.key]
+            if c and c.editorAlpha~=nil then
+                c.frame:SetAlpha(c.editorAlpha)
+                c.editorAlpha=nil
+            end
+        end
+    end
+    local selected=self.entries[self.selected]
+    self.selected=selected and selected.box:IsShown() and self.selected or first
+    for _,entry in pairs(self.entries) do self:PaintEntry(entry) end
+    K:Signal("UI_EDITOR")
+end
+
 function M:OpenEditor()
     if not K:CanConfigure() then K:Print(L["请脱战后编辑 UI。"]);return false end
     if self.editing then return true end
     if not K.UI or not K.UI.CreateEditor then return false end
     K.UI:CreateEditor();self.editing=true
     self.returnPage=K.UI.current and K.UI.current~="editor" and K.UI.current or "teamBuffs"
-    for _,def in ipairs(self.definitions) do
-        local module=K[def.module]
-        if module and type(module.Create)=="function" then module:Create() end
-        K.db[def.key].locked=true
-        local c=self.controllers[def.key]
-        if c then
-            if self:IsBottomLeft(def.key) then
-                self:AnchorBottomLeft(c.frame,K.db[def.key]);c:Position()
-            elseif fixedAnchor(def.key,K.db[def.key]) then
-                c:Position()
-            end
-            c:Update(false);c.editorAlpha=number(call(c.frame.GetAlpha,c.frame)) or 1;c.frame:SetAlpha(0)
-        end
-        local entry=self:CreateEntry(def);entry.model=self:SampleModel(def);self:UpdateEntry(entry);entry.box:Show()
-    end
+    self.selected=K.db.editor.selected
+    self:SyncEntries()
     if K.UI.frame then K.UI.frame:Hide() end
-    self.view:Show();self:Select(self.entries[K.db.editor.selected] and K.db.editor.selected or self.definitions[1].key)
+    self.view:Show()
     return true
 end
 function M:CloseEditor(restore)
@@ -654,5 +695,6 @@ function M:Init()
         end
     end
     K:On("PLAYER_REGEN_DISABLED",self,function() if M.editing then M:CloseEditor(false) end end)
+    K:Subscribe("SETTINGS",self,function() self:SyncEntries() end)
 end
 K:RegisterModule("Movers",function() M:Init() end)

@@ -947,7 +947,7 @@ end
 
 for _, view in ipairs(views) do
     K[view.module] = view
-    table.insert(K.Movers.definitions, { key = view.key, title = view.title, module = view.module })
+    table.insert(K.Movers.definitions, { key = view.key, title = view.title, module = view.module, parent = "dbmEnhancement" })
     function view:Create() Enhancement:Create() end
     function view:EditorModel()
         if self.key == "dbmTimeline" and Enhancement:TimelineSuppressed() then return layout(self, {}) end
