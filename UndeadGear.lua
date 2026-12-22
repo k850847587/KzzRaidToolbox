@@ -70,19 +70,23 @@ local function zoneName(fn)
     if name~="" and name~=UNKNOWN and name~="未知" and name:lower()~="unknown" then return name end
 end
 
-local function bossState()
-    local exists=flag(call(UnitExists,"target"))
-    if exists==false then return false end
-    if exists~=true then return end
-    if flag(call(UnitIsDeadOrGhost,"target"))==true or flag(call(UnitIsPlayer,"target"))==true
-        or flag(call(UnitPlayerControlled,"target"))==true or flag(call(UnitCanAttack,"player","target"))==false then return false end
-    local native=flag(call(UnitIsBossMob,"target"))
+local function eligibleBoss()
+    if flag(call(UnitExists,"target"))~=true
+        or flag(call(UnitCanAttack,"player","target"))~=true
+        or flag(call(UnitIsEnemy,"player","target"))~=true
+        or flag(call(UnitIsPlayer,"target"))~=false
+        or flag(call(UnitPlayerControlled,"target"))~=false
+        or flag(call(UnitIsDeadOrGhost,"target"))~=false then return false end
+
+    local level=K.Number(call(UnitLevel,"target"))
+    if level~=-1 and level~=63 then return false end
     local classification=text(call(UnitClassification,"target"))
-    if native==true or classification=="worldboss" then return true end
+    if flag(call(UnitIsBossMob,"target"))==true or classification=="worldboss" then return true end
     for i=1,MAX_BOSS_FRAMES or 5 do
         if flag(call(UnitIsUnit,"target","boss"..i))==true then return true end
     end
-    if native==false or classification then return false end
+    -- The client also uses -1 for hostile mobs far above the player's level.
+    return level==-1 and (classification==nil or classification=="elite")
 end
 
 local combatTerms = {"攻击强度", "攻擊強度", "伤害", "傷害", "法术强度", "法術強度", "法術能量",
@@ -114,10 +118,7 @@ local kinds={
     [7]={"人型生物","人形生物","humanoid"},[8]={"小动物","小動物","critter"},
     [9]={"机械","機械","mechanical"},[15]={"畸变怪","畸變怪","aberration"},
 }
-local function target()
-    if flag(call(UnitExists,"target"))~=true or flag(call(UnitCanAttack,"player","target"))~=true
-        or flag(call(UnitIsPlayer,"target"))~=false or flag(call(UnitPlayerControlled,"target"))~=false
-        or flag(call(UnitIsDeadOrGhost,"target"))~=false then return end
+local function targetType()
     local name,id=call(UnitCreatureType,"target")
     if not K.Plain(name) or not K.Plain(id) then return end
     name=text(name) and name:lower()
@@ -129,7 +130,8 @@ local function target()
             end
         end
     end
-    if not name and kinds[id] then return id,kinds[id][1] end
+    local words=kinds[id]
+    if not name and words then return id,K.locale=="enUS" and words[#words] or words[1] end
 end
 
 -- EUI 10.2.2 BiomeGear localization keys. Geography stays entirely in EUI.
@@ -312,9 +314,9 @@ local function itemIcon(id,fixed)
     return positiveID(icon) or text(icon) or fixed and fixed.icon
 end
 
-function M:Scan(boss,kind,label,groups,known)
+function M:Scan(kind,label,groups,known)
     local db=K.db.undeadGear
-    local rows,seen={},{}
+    local equipRows,removeRows,seen={},{},{}
     local equipped={}
     for slot=1,19 do
         equipped[slot]=positiveID(call(GetInventoryItemID,"player",slot))
@@ -358,6 +360,7 @@ function M:Scan(boss,kind,label,groups,known)
             local action=worn and L["换下 · "] or L["换上 · "]
             local texture=icon and ("|T"..icon..":0|t ") or ""
             local row=action..(worn and L["身上 · "] or L["背包 · "])..texture..name.."  |cffffcf82"..reason.."|r"
+            local rows=worn and removeRows or equipRows
             if not seen[row] then rows[#rows+1]=row;seen[row]=true end
         end
         local matching,removals={},{}
@@ -374,7 +377,7 @@ function M:Scan(boss,kind,label,groups,known)
                 addBiomeReasons(fullText,groups,db.outputOnly,keep)
                 if worn then addBiomeReasons(fullText,known,db.outputOnly,inactiveBiome) end
             end
-            if boss~=false and not kind then return end
+            if not kind then return end
             local stats=fullText:lower():gsub("。","\n"):gsub("；","\n"):gsub("%.%s+","\n")
             for clause in stats:gmatch("[^\r\n;]+") do
                 for k in pairs(kinds) do
@@ -401,7 +404,7 @@ function M:Scan(boss,kind,label,groups,known)
         if fixed then
             local reason=L["亡灵专用 · #"]..id
             if kind==6 and not matchedTarget and (worn or db.suggest) then keep(reason)
-            elseif worn and db.warn and (boss==false or kind and kind~=6) and #removals==0 then inactiveTarget(reason) end
+            elseif worn and db.warn and kind and kind~=6 and #removals==0 then inactiveTarget(reason) end
         end
         if worn then
             if #matching==0 then for _,reason in ipairs(removals) do add(reason) end end
@@ -421,8 +424,11 @@ function M:Scan(boss,kind,label,groups,known)
             end
         end
     end
-    table.sort(rows)
-    return table.concat(rows,"\n")
+    table.sort(equipRows)
+    table.sort(removeRows)
+    local equip,remove=table.concat(equipRows,"\n"),table.concat(removeRows,"\n")
+    if equip~="" and remove~="" then return equip.."\n\n"..remove end
+    return equip..remove
 end
 local function createBody(frame)
     local body=frame:CreateFontString(nil,"OVERLAY","GameFontNormal")
@@ -582,16 +588,13 @@ function M:Refresh()
     if self.previewing then self:Draw(previewRows());return end
     if muted then return end
     local db=K.db.undeadGear
-    if K.PlayerIsDead() then self.frame:Hide();return end
-    local boss,kind,label
-    if db.target and (db.warn or db.suggest) then
-        boss=bossState()
-        if boss then kind,label=target() end
-    end
+    if K.PlayerIsDead() or not eligibleBoss() then self.frame:Hide();return end
+    local kind,label
+    if db.target and (db.warn or db.suggest) then kind,label=targetType() end
     local groups,known,names
     if db.area then groups,known,names=area() end
-    if not kind and not (boss==false and db.warn) and not groups then self.frame:Hide();return end
-    local rows=self:Scan(boss,kind,label,groups,known)
+    if not kind and not groups then self.frame:Hide();return end
+    local rows=self:Scan(kind,label,groups,known)
     if rows=="" then self.frame:Hide();return end
     self:Draw(rows,names)
 end
@@ -610,6 +613,9 @@ function M:OnEvent(event,id)
         self:Pause()
     elseif event=="PLAYER_ENTERING_WORLD" then
         self.loading=nil
+    elseif event=="PLAYER_TARGET_CHANGED" then
+        self.pending,self.dataIDs,self.requested=nil,nil,{}
+        if not self.previewing then self.frame:Hide() end
     end
 
     if self.muteUntil then self:IsMuted() end

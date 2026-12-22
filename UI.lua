@@ -900,7 +900,7 @@ function U:BuildTotems(parent)
     local function apply() K.Totems:Apply() end
     self:Check(parent,L["启用图腾监控"],function() return K.db.totems.enabled end,
         function(v) K.db.totems.enabled=v;apply() end)
-    self:Paragraph(parent,L["仅在地下城或团队副本内、队伍有萨满且战斗中显示。只有一名萨满时，仅监控已勾选的风怒图腾。两名及以上时，按下方勾选监控。图标和简称始终显示。有增益时显示原色，缺少时褪色发光。"])
+    self:Paragraph(parent,L["仅在地下城或团队副本内、队伍有萨满且战斗中显示。每个已勾选的图腾始终显示图标和简称。有增益时显示原色，缺少时褪色发光。"])
     local preview=button(parent,L["预览图标（10秒）"],220,function() K.Totems:Preview() end)
     preview:SetPoint("TOPLEFT",12,-parent.cursor);parent.cursor=parent.cursor+46
     self:Range(parent,L["图标大小"],function() return K.db.totems.size end,
@@ -1567,14 +1567,14 @@ function U:BuildGearGeneral(parent)
     local preview=button(parent,L["预览"],130,function() module:Preview() end)
     preview:SetPoint("TOPLEFT",12,-parent.cursor)
     parent.cursor=parent.cursor+46
-    self:Paragraph(parent,L["提醒和预览仅在已勾选的场景脱战时可用，地下城和团队副本限 5、10、20 人。点击实际提醒后静默 5 分钟。可在「UI 编辑」调整位置和字号。"])
+    self:Paragraph(parent,L["脱战并选中敌对的问号等级或 63 级首领时检测装备。地下城和团队副本限 5、10、20 人。点击实际提醒后静默 5 分钟。"])
     sceneOptions(parent,db,function() module:Apply() end)
 end
 function U:BuildGearTarget(parent)
     self:Section(parent,L["目标类型"])
     gearOption(self,parent,"target",L["启用目标类型提醒"])
     gearOption(self,parent,"suggest",L["选中匹配的首领时提醒换上背包中的装备"])
-    gearOption(self,parent,"warn",L["未选中匹配的首领时提醒换下身上的装备"])
+    gearOption(self,parent,"warn",L["选中首领且类型加成失效时提醒换下身上的装备"])
 end
 function U:BuildGearArea(parent)
     self:Section(parent,L["区域加成"])

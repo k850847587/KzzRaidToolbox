@@ -98,8 +98,7 @@ function T:Create()
     if self.frame then return end
     local frame=CreateFrame("Frame","KzzRaidToolboxTotems",UIParent);self.frame=frame
     frame:SetFrameStrata("MEDIUM");frame:Hide()
-    self.full=createRow(frame)
-    self.single=createRow(frame)
+    self.row=createRow(frame)
     self.drag=K.Movers:Create(frame,self,function() return K.db.totems end,L["图腾监控"],"KzzRaidToolboxTotemsMover",
         function() return not self.inCombat and not InCombatLockdown() end)
 end
@@ -256,12 +255,11 @@ function T:Layout()
     local width,height=self:IconLayout(list)
     if self.layoutReady then self:Anchor() end
     self.frame:SetSize(width,height);self.layoutReady=true;self:Anchor()
-    if #list>0 and not self.full.container and not InCombatLockdown() and C_AddOns and C_AddOns.LoadAddOn then
+    if #list>0 and not self.row.container and not InCombatLockdown() and C_AddOns and C_AddOns.LoadAddOn then
         pcall(C_AddOns.LoadAddOn,"Blizzard_AuraContainer")
     end
-    -- Prepare both layouts before combat so roster changes only switch visibility and aura tracking.
-    self.full:Layout(list)
-    self.single:Layout(K.db.totems.selected.windfury and {byKey.windfury} or {})
+    -- Roster changes only gate visibility and aura tracking for this selected row.
+    self.row:Layout(list)
 end
 function Row:Hide()
     self:TrackAuras(false)
@@ -272,8 +270,7 @@ function Row:Hide()
     self.frame:Hide()
 end
 function T:Hide()
-    if self.full then self.full:Hide() end
-    if self.single then self.single:Hide() end
+    if self.row then self.row:Hide() end
     if self.drag then self.drag:Update(false) end
     if self.frame then self.frame:Hide() end
 end
@@ -291,10 +288,9 @@ end
 function T:Display()
     if not self.active then self:Hide();return end
     local preview=not self.inCombat and (not K.db.totems.locked or self.previewUntil~=nil)
-    local row=self.inCombat and self.shamanCount==1 and self.single or self.full
+    local row=self.row
     local show=preview or self.inCombat and self.eligible and row.ready
     if not show or not row.list or #row.list==0 then self:Hide();return end
-    if row==self.single then self.full:Hide() else self.single:Hide() end
     if not row:Display(preview) then self:Hide();return end
     self.frame:Show();self.drag:Update(preview and not K.db.totems.locked)
 end
