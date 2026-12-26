@@ -57,11 +57,12 @@ function G:CreateNative(owner)
     return frame, group
 end
 
-function G:Start(owner)
+function G:Prepare(owner)
     local frame = owner.kzzButtonGlow
     if not frame then
         local group
         frame, group = createOverlay(owner, 8, false)
+        frame:Hide()
         owner.kzzButtonGlow = frame
         frame.pulse = group
         owner:HookScript("OnHide", function() G:Stop(owner) end)
@@ -71,6 +72,11 @@ function G:Start(owner)
         sizeOverlay(frame, width, height)
         frame.iconWidth, frame.iconHeight = width, height
     end
+    return frame
+end
+
+function G:Start(owner)
+    local frame=self:Prepare(owner)
     if not frame.active then
         frame.active = true
         frame:Show()

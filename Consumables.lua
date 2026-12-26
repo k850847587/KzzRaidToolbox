@@ -51,17 +51,27 @@ function M:ScopeMode()
     return mode,area,name,db.weapons,plan
 end
 
+function M:CombatVisibility(preview)
+    if not self.guard or InCombatLockdown() then return end
+    local show=K.db.consumables.showInCombat and not preview and not K.Movers.editing
+    local rule=show and "[@player,dead] hide; show" or "[combat][@player,dead] hide; show"
+    if self.visibilityRule~=rule then
+        RegisterStateDriver(self.guard,"visibility",rule)
+        self.visibilityRule=rule
+    end
+end
+
 function M:Create()
     if InCombatLockdown() then return end
     if self.frame then
         if K.Movers.editing then for _,b in pairs(self.buttons) do self:Actions(b,{},true) end end
         return
     end
-    -- The secure parent, rather than an insecure combat event, hides all item
-    -- buttons. The ordinary content remains hidden outside the intended scope.
+    -- Secure visibility and all item bindings are prepared before combat.
+    -- Never rebind, reparent or move a protected button while locked down.
     self.guard=CreateFrame("Frame","KzzRaidToolboxConsumableGuard",UIParent,"SecureHandlerStateTemplate")
     self.guard:SetAllPoints(UIParent)
-    RegisterStateDriver(self.guard,"visibility","[combat] hide; show")
+    self:CombatVisibility(true)
     self.frame=CreateFrame("Frame","KzzRaidToolboxConsumables",self.guard)
     self.frame:SetFrameStrata("MEDIUM");self.frame:Hide()
     self.drag=K.Movers:Create(self.frame,self,function() return K.db.consumables end,
@@ -381,6 +391,7 @@ local function coatingMacro(choice,slot)
 end
 
 function M:Actions(b,row,preview)
+    if InCombatLockdown() then return end
     for mouse=1,2 do
         local kind,item,macro,spell,targetSlot
         if not preview then
@@ -450,6 +461,7 @@ end
 function M:Render(rows,states,preview)
     if combat() then return end
     self:Create();local db=K.db.consumables
+    self:CombatVisibility(preview)
     local width,height,positions,size=self:IconLayout(rows)
     if self.layoutReady then self:Anchor() end
     self.frame:SetSize(width,height);self.layoutReady=true;self:Anchor()
@@ -472,7 +484,13 @@ function M:Render(rows,states,preview)
         b.time:SetFont(GameFontNormal:GetFont(),K.Clamp(db.fontSize,8,40),"THICKOUTLINE")
         b.time:SetTextColor(yellow.r,yellow.g,yellow.b)
         self:SetEatingGlow(b,state.eating,size)
-        if state.known and not state.present then K.ButtonGlow:Start(b) else K.ButtonGlow:Stop(b) end
+        -- Allocate glow frames before the secure item buttons lock in combat.
+        if state.known and not state.present then
+            K.ButtonGlow:Start(b)
+        else
+            if db.showInCombat and not preview then K.ButtonGlow:Prepare(b) end
+            K.ButtonGlow:Stop(b)
+        end
         self:Actions(b,row,preview or K.Movers.editing)
         if state.eating then
             if b.binding then b.binding:SetEnabled(false) end
@@ -507,6 +525,7 @@ function M:Cancel()
 end
 function M:Hide()
     if InCombatLockdown() then return end
+    self:CombatVisibility(true)
     for _,b in pairs(self.buttons) do self:Actions(b,{},true);self:StopButton(b) end
     if self.frame then self.frame:Hide() end
     if self.drag then self.drag:Update(false) end
@@ -618,7 +637,10 @@ function M:Watch(mode)
     end
     if mode=="off" then return end
     for _,event in ipairs({"PLAYER_REGEN_ENABLED","PLAYER_DEAD","PLAYER_ALIVE","PLAYER_UNGHOST"}) do e:RegisterEvent(event) end
-    if mode=="combat" then return end
+    if mode=="combat" then
+        if self.combatVisible then e:RegisterUnitEvent("UNIT_AURA","player") end
+        return
+    end
     for _,event in ipairs({"PLAYER_REGEN_DISABLED","PLAYER_ENTERING_WORLD","ZONE_CHANGED_NEW_AREA"}) do e:RegisterEvent(event) end
     if mode=="idle" then return end
     for _,event in ipairs({"PLAYER_EQUIPMENT_CHANGED","WEAPON_ENCHANT_CHANGED","GET_ITEM_INFO_RECEIVED","ADDON_RESTRICTION_STATE_CHANGED"}) do
@@ -631,10 +653,37 @@ function M:Watch(mode)
     end
     e:RegisterUnitEvent("UNIT_INVENTORY_CHANGED","player")
 end
+-- Keep the row and secure actions fixed. Only refresh readable visual state.
+function M:CombatAuras()
+    if not self.combatVisible or not InCombatLockdown() then return end
+    for _,row in ipairs(self.list or {}) do
+        local b=self.buttons[row.key]
+        if b and b.row==row and not row.slot then
+            local state=self:DrugState(row)
+            if state and state.known then
+                b.state=state
+                b.icon:SetDesaturated(not state.present)
+                if state.present then K.ButtonGlow:Stop(b) else K.ButtonGlow:Start(b) end
+                if not state.eating then
+                    K.TeamBuffs.BindTime(self,b,state)
+                    if state.hint then b.time:SetText(state.hint)
+                    elseif row.missing and not state.present then b.time:SetText(L["缺"]) end
+                end
+            end
+        end
+    end
+end
 function M:Event(event,unit,_,spellID)
     if event=="PLAYER_REGEN_DISABLED" then
         self.foodClick,self.foodCast=nil,nil
-        self:Cancel();self:StopGlows();self.active=false;self.previewUntil=nil;self:Watch("combat");return
+        self:CombatPause();return
+    end
+    if event=="UNIT_AURA" and self.eventMode=="combat" then
+        if text(unit)=="player" and self.combatVisible and not self.queued then
+            self.queued=true
+            K:After("consumables-refresh",.15,function() M.queued=nil;M:CombatAuras() end)
+        end
+        return
     end
     if event=="UNIT_SPELLCAST_SUCCEEDED" then
         if text(unit)=="player" and K.db.consumables.potions and foodSpells[number(spellID)] then
@@ -661,12 +710,22 @@ function M:Event(event,unit,_,spellID)
     self:Queue(event=="BAG_UPDATE_DELAYED" or event=="PLAYER_LEVEL_UP" or event=="PLAYER_EQUIPMENT_CHANGED" or event=="UNIT_INVENTORY_CHANGED"
         or event=="GET_ITEM_INFO_RECEIVED")
 end
+function M:CombatPause()
+    self:Cancel()
+    self.active=false
+    self.combatVisible=K.db.consumables.showInCombat and self.frame and self.frame:IsShown()
+        and not self.previewUntil and not K.Movers.editing and not K.PlayerIsDead() or false
+    if not self.combatVisible then self:StopGlows() end
+    self.previewUntil=nil
+    self:Watch("combat")
+end
 function M:Apply()
+    if combat() and (InCombatLockdown() or not K.PlayerIsDead()) then
+        self:CombatPause();return
+    end
+    self.combatVisible=nil
     self:Cancel();self.active=false;self.previewUntil=nil;self.inventoryDirty=true
     local enabled=K.db.consumables.enabled
-    if combat() and (InCombatLockdown() or not K.PlayerIsDead()) then
-        self:StopGlows();self:Watch("combat");return
-    end
     if not enabled then
         self.foodClick,self.foodCast=nil,nil
         self.talentProfile=nil;self.imbueChoices=nil;self:Hide();self:Watch("off");return

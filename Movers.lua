@@ -458,7 +458,8 @@ function M:FallbackSize(def,db)
     local size=K.Clamp(db.size,10,100);local gap=K.Clamp(db.spacing,0,40);local count=0
     if def.key=="teamBuffs" then count=6
     elseif def.key=="trinkets" or def.key=="burstMonitor" then count=2
-    elseif (def.key=="totems" or def.key=="targetDebuffs") and db.selected then
+    elseif def.key=="totems" and owner then count=#owner:Selection()
+    elseif def.key=="targetDebuffs" and db.selected then
         for _,enabled in pairs(db.selected) do if enabled then count=count+1 end end
     end
     if count>0 then

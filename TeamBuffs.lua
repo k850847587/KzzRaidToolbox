@@ -110,7 +110,7 @@ end
 function B:CanRun()
     if deadOrGhost()==true or K.PlayerIsDead() then self:Pause();return false,L["死亡期间暂停团队 Buff 监控。"] end
     local combat,unknown=fighting()
-    if combat then self:Pause();return false,L["战斗中暂停团队 Buff 监控。"] end
+    if combat and not K.db.teamBuffs.showInCombat then self:Pause();return false,L["战斗中暂停团队 Buff 监控。"] end
     if flying() then
         if self.active and not K.db.teamBuffs.locked then
             self.paused=false;self.layoutPreview=true;self.dormant=false;return true
@@ -130,8 +130,8 @@ function B:CanRun()
     self.dormant=false
     return true,nil,kind
 end
-local function restricted()
-    if suspended() then return true end
+local function restricted(allowCombat)
+    if suspended() and not allowCombat then return true end
     if C_Secrets and C_Secrets.ShouldAurasBeSecret then
         local ok,value=pcall(C_Secrets.ShouldAurasBeSecret)
         return not ok or not K.Plain(value) or value~=false
@@ -205,7 +205,8 @@ function B:WatchProfile()
         D:Subscribe(self,self.onProfile)
         self.mode=D:GetProfile().autoMode
     else
-        self.mode=nil;D:Unsubscribe(self)
+        if not fighting() then self.mode=nil end
+        D:Unsubscribe(self)
     end
 end
 function B:Selection()
@@ -285,11 +286,13 @@ end
 -- Shared name-based reader. Consumers own their visibility and saved state.
 function B:ReadUnitAuras(unit,list,readSource,observed)
     local states={}
-    if suspended() then return states end
+    local allowCombat=unit=="player" and K.db.teamBuffs.showInCombat and fighting() and not flying()
+    if suspended() and not allowCombat then return states end
     if #list==0 then return states end
     local wanted={};for _,def in ipairs(list) do wanted[def.key]=true end
-    if not restricted() and C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
+    if not restricted(allowCombat) and C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
         local complete,unknown=false,false
+        -- Unreadable entries stay unknown and use the client's native slots.
         -- One helpful-only name scan per merged event, never in restricted combat.
         for i=1,256 do
             local ok,aura=pcall(C_UnitAuras.GetAuraDataByIndex,unit,i,"HELPFUL")
@@ -481,6 +484,7 @@ function B:LastRequest(member)
 end
 function B:Send(member,defs,automatic)
     if not self.active or self.previewUntil or self.layoutPreview then return false,L["当前为预览，不会发送密语。"] end
+    if automatic and suspended() then return false end
     local ready,reason,kind=self:CanRun()
     if not ready then return false,reason end
     if self.layoutPreview then return false,L["当前为预览，不会发送密语。"] end
@@ -827,7 +831,7 @@ end
 function B:Render(list,states)
     local canRun,_,kind=self:CanRun()
     if not canRun then return end
-    local nativeSlots=kind=="pvp" and not self.previewUntil and not self.layoutPreview and {}
+    local nativeSlots=(kind=="pvp" or fighting()) and not self.previewUntil and not self.layoutPreview and {}
     self:Create()
     local db=K.db.teamBuffs
     local size=math.floor(K.Clamp(db.size,16,100)+.5)
@@ -959,7 +963,7 @@ function B:Refresh(manual)
     if self.previewUntil then return end
     self.refreshQueued=false
     K:CancelAfter("team-buffs-refresh")
-    if self.rosterDirty and not suspended() then self:BuildRoster() end
+    if self.rosterDirty then self:BuildRoster() end
     local list=self:Selection()
     self.states=self:ReadAuras(list);self.list=list
     self:Render(list,self.states)
@@ -1092,8 +1096,11 @@ function B:Event(event,unit,...)
     end
     if event=="ADDON_ACTION_BLOCKED" or event=="ADDON_ACTION_FORBIDDEN" then
         if self.sending and text(unit)==addonName then self.blockedDuringSend=true end
-    elseif event=="PLAYER_REGEN_DISABLED" or event=="PLAYER_DEAD" then
-        if event=="PLAYER_DEAD" then self:TrackInstanceDeath() end
+    elseif event=="PLAYER_REGEN_DISABLED" then
+        self:StopPreview()
+        self:Apply()
+    elseif event=="PLAYER_DEAD" then
+        self:TrackInstanceDeath()
         self:Pause()
     elseif event=="PLAYER_REGEN_ENABLED" or event=="PLAYER_ALIVE" or event=="PLAYER_UNGHOST"
         or event=="GROUP_ROSTER_UPDATE" or event=="PLAYER_ENTERING_WORLD" or event=="ZONE_CHANGED_NEW_AREA" then
@@ -1120,16 +1127,15 @@ function B:Apply()
     end
     self.active=true
     if not self.reviveRequest and db.reviveWhisper and deadOrGhost()==true then self:TrackInstanceDeath() end
-    if fighting() then self:Pause();return end
+    if fighting() and not db.showInCombat then self:Pause();return end
     self.paused=false
     if not self:CanRun() then return end
     self:Create();self:WatchEvents()
-    self.drag:Finish();self.drag:Position()
+    if db.showInCombat and not InCombatLockdown() then self:PrepareNative() end
+    if not fighting() then self.drag:Finish();self.drag:Position() end
     if self.layoutPreview then self:ShowLayout();return end
-    if not suspended() then
-        self:BuildRoster()
-        if not self.lookupsReady then self:PrepareLookups() end
-    end
+    self:BuildRoster()
+    if not self.lookupsReady and not suspended() then self:PrepareLookups() end
     if self.previewUntil then self:Render(self.list,self.states) else self:Refresh() end
 end
 function B:ResetPosition()

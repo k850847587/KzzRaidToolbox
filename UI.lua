@@ -330,7 +330,9 @@ function U:BuildTeamBuffs(parent)
     local function apply() K.TeamBuffs:Apply() end
     self:Check(parent,L["启用团队 Buff 监控"],function() return K.db.teamBuffs.enabled end,
         function(v) K.db.teamBuffs.enabled=v;apply() end)
-    self:Paragraph(parent,L["仅在队伍／团队内，且位于地下城、团队副本或战场时监控自身 Buff。有 Buff 显示原色与分钟倒计时，缺少时褪色发光。战斗或乘坐飞行点时隐藏并暂停。"])
+    self:Check(parent,L["战斗中显示"],function() return K.db.teamBuffs.showInCombat end,
+        function(v) K.db.teamBuffs.showInCombat=v;apply() end)
+    self:Paragraph(parent,L["在地下城、团队副本或战场组队时监控自身 Buff。战斗中可手动点击请求，自动请求只在脱战后发送。客户端限制发言时，请在输入框按回车发送。"])
     self:Paragraph(parent,L["战士／盗贼不监控智力和精神，猎人不监控精神。图标沿所选方向从固定起始边增长。"])
     local preview=button(parent,L["预览图标（15秒）"],220,function() K.TeamBuffs:Preview() end)
     preview:SetPoint("TOPLEFT",12,-parent.cursor);parent.cursor=parent.cursor+46
@@ -369,7 +371,9 @@ end
 function U:BuildPersonalBuffs(parent)
     local module,db=K.PersonalBuffs,K.db.personalBuffs
     self:Check(parent,L["启用个人 Buff 监控"],function() return db.enabled end,
-        function(value) db.enabled=value;module:Apply() end,L["提示支持战斗中刷新。"])
+        function(value) db.enabled=value;module:Apply() end)
+    self:Check(parent,L["战斗中显示"],function() return db.showInCombat end,
+        function(v) db.showInCombat=v;module:Apply() end)
     self:Section(parent,L["显示设置"])
     local preview=button(parent,L["预览图标（10秒）"],190,function() module:Preview() end)
     preview:SetPoint("TOPLEFT",12,-parent.cursor);parent.cursor=parent.cursor+46
@@ -683,9 +687,12 @@ function U:BuildConsumables(parent)
     local M=consumableModule(parent);if not M then return end
     local db=K.db.consumables
     self:Check(parent,L["启用磨刀石与药剂监控"],function() return db.enabled end,function(v) db.enabled=v;M:Apply() end)
+    self:Check(parent,L["战斗中显示"],function() return db.showInCombat end,
+        function(v) db.showInCombat=v;M:Apply() end)
     self:Check(parent,L["显示武器涂抹"],function() return db.weapons end,function(v) db.weapons=v;M:Apply() end)
     self:Check(parent,L["显示药剂 Buff"],function() return db.potions end,function(v) db.potions=v;M:Apply() end)
-    self:Paragraph(parent,L["食物、合剂和药剂按天赋显示，缺货时标记「缺」。赞扎与诅咒之地、近战天赋的龙息红椒仅在背包有对应物品或 Buff 生效时显示。防战左键力量食物，熊德左键敏捷食物，右键都用耐力食物。图标跟随场景开关，战斗中隐藏。"])
+    self:Paragraph(parent,L["食物、合剂和药剂按天赋显示，缺货时标记「缺」。赞扎与诅咒之地、近战天赋的龙息红椒仅在背包有对应物品或 Buff 生效时显示。防战左键力量食物，熊德左键敏捷食物，右键都用耐力食物。图标跟随场景开关。"])
+    self:Paragraph(parent,L["战斗中保留进战前的按钮和左右键绑定。点击可使用允许在战斗中使用的物品，脱战后重新选择背包物品。"])
     self:Paragraph(parent,L["合剂图标显示当前实际生效的合剂和剩余时间。猫德在海加尔山、海加尔峰和深穴内优先使用自然侵攻合剂，其次精炼智慧合剂。"])
     self:Paragraph(parent,L["武器涂抹按优先级顺延。左键用第一种，右键用第二种，只有一种时两键相同。所有猎人优先用最高等级的可用法力油，增强萨优先风怒武器，之后和其他物理职业一样，先选元素磨刀石，再选其他适用石头。风怒和石头分别计时。"])
     self:Paragraph(parent,L["盗贼只用毒药，速效优先于致命。术士只用职业石，法术石优先于火焰石。其余法系输出只用巫师油，治疗只用法力油，同类油优先用高等级。"])
@@ -904,8 +911,8 @@ function U:BuildTotems(parent)
         function(v) db.enabled=v;apply() end)
     self:Check(parent,L["仅缺失时显示"],function() return db.missingOnly end,
         function(v) db.missingOnly=v;apply();self:Refresh() end,
-        L["开启后只显示没吃到的已勾选图腾，吃到增益后剩余图标自动收拢。关闭后显示全部已勾选图腾。"])
-    self:Paragraph(parent,L["仅在地下城或团队副本内、队伍有萨满且战斗中显示。有增益时显示原色，缺少时褪色发光。"])
+        L["只显示缺少的图腾，获得增益后剩余图标自动收拢。"])
+    self:Paragraph(parent,L["副本战斗中只统计所在小队在线且存活的萨满。1 名只监控风怒，2 名及以上增加大地、优雅和法力之泉。战士和盗贼忽略法力之泉。"])
     local preview=button(parent,L["预览图标（10秒）"],220,function() K.Totems:Preview() end)
     preview:SetPoint("TOPLEFT",12,-parent.cursor);parent.cursor=parent.cursor+46
     self:Range(parent,L["图标大小"],function() return K.db.totems.size end,
@@ -916,25 +923,9 @@ function U:BuildTotems(parent)
         function() return totems:Growth() end,function(v) db[totems:GrowthKey()]=v;apply() end)
     local reset=button(parent,L["重置图标位置"],190,function() K.Totems:ResetPosition() end)
     reset:SetPoint("TOPLEFT",12,-parent.cursor);parent.cursor=parent.cursor+46
-    self:Section(parent,L["监控图腾与顺序"])
-    local controls={}
-    for i=1,4 do
-        local row={}
-        row.check=checkbox(parent,"",function() return K.db.totems.selected[row.key] end,function(value)
-            K.db.totems.selected[row.key]=value;apply()
-        end,370,true)
-        row.check:SetPoint("TOPLEFT",12,-parent.cursor)
-        row.up=button(parent,"↑",40,function() K.Totems:Move(row.key,-1);U:Refresh() end)
-        row.up:SetPoint("TOPLEFT",485,-parent.cursor+5)
-        row.down=button(parent,"↓",40,function() K.Totems:Move(row.key,1);U:Refresh() end)
-        row.down:SetPoint("LEFT",row.up,"RIGHT",8,0)
-        controls[i]=row;parent.cursor=parent.cursor+42
-    end
-    self.refreshers[#self.refreshers+1]=function()
-        for i,def in ipairs(K.Totems:Order()) do
-            local row=controls[i];row.key=def.key;row.check.label:SetText(def.name);row.check.refresh()
-            enabled(row.up,i>1);enabled(row.down,i<4)
-        end
+    if not totems:UsesMana() then
+        local mana=self:Check(parent,L["法力之泉图腾"],function() return false end,function() end,L["战士和盗贼不监控法力之泉。"])
+        enabled(mana,false)
     end
 end
 function U:BuildTargetDebuffMonsters(parent)
@@ -1395,10 +1386,11 @@ function U:BuildCombatTimer(parent)
     local toggle=self:Check(parent,L["启用战斗计时"],function() return not timer:Suppressed() and db.enabled end,
         function(v) if not timer:Suppressed() then db.enabled=v;apply() end end,
         L["EllesmereUI 伤害统计开启独立战斗计时器时暂停。"])
-    self:Paragraph(parent,L["仅在地下城／团队副本内显示。默认位置沿用当前露露计时，位置在 UI 编辑中调整。"])
+    local status=self:Paragraph(parent,timer:Suppressed() and L["EUI 独立战斗计时已开启，工具箱已自动避让。"] or L["未检测到已启用的 EUI 独立战斗计时，工具箱无需避让。"])
     local preview=button(parent,L["预览计时（8秒）"],220,function() timer:Preview() end)
     self.refreshers[#self.refreshers+1]=function()
         local active=not timer:Suppressed()
+        status:SetText(active and L["未检测到已启用的 EUI 独立战斗计时，工具箱无需避让。"] or L["EUI 独立战斗计时已开启，工具箱已自动避让。"])
         enabled(toggle,active);enabled(preview,active)
     end
     preview:SetPoint("TOPLEFT",12,-parent.cursor);parent.cursor=parent.cursor+46
@@ -1556,9 +1548,11 @@ end
 
 local function gearOption(ui,parent,key,label)
     local db=K.db.undeadGear
-    ui:Check(parent,label,function() return db[key] end,function(v)
+    return ui:Check(parent,label,function() return db[key] end,function(v)
+        if (key=="area" or key=="outputOnly") and K.UndeadGear:Dependency() then ui:Refresh();return end
         db[key]=v
         K.UndeadGear:Apply()
+        if key=="area" then ui:Refresh() end
     end)
 end
 function U:BuildGearGeneral(parent)
@@ -1572,21 +1566,31 @@ function U:BuildGearGeneral(parent)
     local preview=button(parent,L["预览"],130,function() module:Preview() end)
     preview:SetPoint("TOPLEFT",12,-parent.cursor)
     parent.cursor=parent.cursor+46
-    self:Paragraph(parent,L["脱战并选中敌对的问号等级或 63 级首领时检测装备。地下城和团队副本限 5、10、20 人。点击实际提醒后静默 5 分钟。"])
+    self:Paragraph(parent,L["目标类型提醒仅在脱战并选中敌对的 63 级或问号等级怪物时生效。区域加成按 EUI 所在区域判断。"])
+    self:Paragraph(parent,L["点击实际提醒后，目标和区域提醒一起静默 5 分钟。输入 /reload 可提前重置。"])
     sceneOptions(parent,db,function() module:Apply() end)
 end
 function U:BuildGearTarget(parent)
     self:Section(parent,L["目标类型"])
     gearOption(self,parent,"target",L["启用目标类型提醒"])
-    gearOption(self,parent,"suggest",L["选中匹配的首领时提醒换上背包中的装备"])
-    gearOption(self,parent,"warn",L["选中首领且类型加成失效时提醒换下身上的装备"])
+    gearOption(self,parent,"suggest",L["亡灵目标：背包有对应饰品时提醒换上"])
+    gearOption(self,parent,"warn",L["非亡灵目标：已佩戴对应饰品时提醒换下"])
+    self:Paragraph(parent,L["仅检测敌对的 63 级或问号等级怪物。只监控黎明之印（攻强）和黎明符文（法伤）。"])
+    self:Paragraph(parent,L["点击实际提醒后，目标和区域提醒一起静默 5 分钟。输入 /reload 可提前重置。"])
 end
 function U:BuildGearArea(parent)
     self:Section(parent,L["区域加成"])
-    local reason=K.UndeadGear:Dependency()
-    if reason then self:Paragraph(parent,reason);return end
-    gearOption(self,parent,"area",L["启用区域加成提醒"])
-    gearOption(self,parent,"outputOnly",L["仅提示输出加成"])
+    local module=K.UndeadGear
+    local status=self:Paragraph(parent,module:Dependency() or L["EUI 当前位置和区域装备均已开启。区域判定跟随 EUI，检查穿戴装备和背包物品。"],52)
+    local toggle=gearOption(self,parent,"area",L["启用区域加成提醒"])
+    local output=gearOption(self,parent,"outputOnly",L["仅提示输出加成"])
+    self.refreshers[#self.refreshers+1]=function()
+        local reason=module:Dependency()
+        status:SetText(reason or L["EUI 当前位置和区域装备均已开启。区域判定跟随 EUI，检查穿戴装备和背包物品。"])
+        enabled(toggle,not reason)
+        enabled(output,not reason and K.db.undeadGear.area)
+    end
+    self:Paragraph(parent,L["点击实际提醒后，目标和区域提醒一起静默 5 分钟。输入 /reload 可提前重置。"])
 end
 
 function U:ShowReleaseNotes(notes)

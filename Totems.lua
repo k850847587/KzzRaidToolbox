@@ -21,7 +21,7 @@ local sides={
 }
 local function call(fn,...)
     if type(fn)~="function" then return end
-    local ok,a,b=pcall(fn,...);if ok then return a,b end
+    local ok,a,b,c=pcall(fn,...);if ok then return a,b,c end
 end
 local function yes(value) return K.Plain(value) and value==true end
 local function showGlow(frame,animation,show)
@@ -33,31 +33,18 @@ local function showGlow(frame,animation,show)
         animation:Stop()
     end
 end
-function T:Order()
-    local list,seen={},{}
-    for _,key in ipairs(K.db.totems.order) do
-        if type(key)=="string" and byKey[key] and not seen[key] then list[#list+1]=byKey[key];seen[key]=true end
-    end
-    for _,def in ipairs(self.definitions) do if not seen[def.key] then list[#list+1]=def end end
-    return list
+function T:UsesMana()
+    local _,class=call(UnitClass,"player")
+    return K.Plain(class) and class~="WARRIOR" and class~="ROGUE"
 end
-function T:Selection()
+function T:Selection(single)
+    if single then return {byKey.windfury} end
     local list={}
-    for _,def in ipairs(self:Order()) do if K.db.totems.selected[def.key] then list[#list+1]=def end end
-    return list
-end
-function T:Move(key,step)
-    if not K:CanConfigure() then return end
-    local list=self:Order()
-    for i,def in ipairs(list) do
-        if def.key==key then
-            local to=i+(step<0 and -1 or 1)
-            if list[to] then list[i],list[to]=list[to],list[i] end
-            break
-        end
+    local mana=self:UsesMana()
+    for _,def in ipairs(self.definitions) do
+        if def.key~="mana" or mana then list[#list+1]=def end
     end
-    local order={};for i,def in ipairs(list) do order[i]=def.key end
-    K.db.totems.order=order;self:Apply()
+    return list
 end
 function T:GrowthKey()
     return K.db.totems.missingOnly and "missingGrowth" or "growth"
@@ -73,19 +60,41 @@ function T:IconLayout(rows)
     local width,height,positions=K.Movers:IconLayout(rows,size,gap,self:Growth())
     return width,height,positions,size,gap
 end
+local function aliveShaman(unit)
+    local dead=call(UnitIsDeadOrGhost,unit)
+    return yes(call(UnitIsConnected,unit)) and K.Plain(dead) and dead==false
+end
 function T:ScanScope()
     self.eligible=false
     self.shamanCount=0
+    self.shamanAlive={}
     local inside,kind=call(IsInInstance)
     if not yes(inside) or not K.Plain(kind) or (kind~="party" and kind~="raid") or not yes(call(IsInGroup)) then return end
     local raid=yes(call(IsInRaid))
     local count=math.floor(K.Clamp(call(GetNumGroupMembers),0,40))
+    -- Totem buffs are party-wide. Other raid parties cannot supply the second air totem.
+    local ownGroup
+    if raid then
+        local index=K.Number(call(UnitInRaid,"player"))
+        if index then
+            local _,_,group=call(GetRaidRosterInfo,index)
+            ownGroup=K.Number(group)
+        end
+    end
     local function countShaman(unit)
         local _,class=call(UnitClass,unit)
-        if K.Plain(class) and class=="SHAMAN" then self.shamanCount=self.shamanCount+1 end
+        if K.Plain(class) and class=="SHAMAN" then
+            local alive=aliveShaman(unit)
+            self.shamanAlive[unit]=alive
+            if not alive then return end
+            self.shamanCount=self.shamanCount+1
+        end
     end
-    if raid then
-        for i=1,count do countShaman("raid"..i) end
+    if raid and ownGroup then
+        for i=1,count do
+            local _,_,group=call(GetRaidRosterInfo,i)
+            if K.Number(group)==ownGroup then countShaman("raid"..i) end
+        end
     else
         countShaman("player")
         for i=1,math.min(4,math.max(0,count-1)) do countShaman("party"..i) end
@@ -102,6 +111,7 @@ function T:Create()
     local frame=CreateFrame("Frame","KzzRaidToolboxTotems",UIParent);self.frame=frame
     frame:SetFrameStrata("MEDIUM");frame:Hide()
     self.row=createRow(frame)
+    self.singleRow=createRow(frame)
     self.drag=K.Movers:Create(frame,self,function() return K.db.totems end,L["图腾监控"],"KzzRaidToolboxTotemsMover",
         function() return not self.inCombat and not InCombatLockdown() end)
 end
@@ -313,8 +323,9 @@ function T:Layout()
     if #list>0 and not self.row.container and not InCombatLockdown() and C_AddOns and C_AddOns.LoadAddOn then
         pcall(C_AddOns.LoadAddOn,"Blizzard_AuraContainer")
     end
-    -- Roster changes only gate visibility and aura tracking for this selected row.
+    -- Prepare both native layouts before combat. Roster changes only switch rows.
     self.row:Layout(list)
+    self.singleRow:Layout(self:Selection(true))
 end
 function Row:Hide()
     self:TrackAuras(false)
@@ -326,6 +337,7 @@ function Row:Hide()
 end
 function T:Hide()
     if self.row then self.row:Hide() end
+    if self.singleRow then self.singleRow:Hide() end
     if self.drag then self.drag:Update(false) end
     if self.frame then self.frame:Hide() end
 end
@@ -343,8 +355,11 @@ end
 function T:Display()
     if not self.active then self:Hide();return end
     local preview=not self.inCombat and (not K.db.totems.locked or self.previewUntil~=nil)
-    local row=self.row
-    local show=preview or self.inCombat and self.eligible and row.ready
+    local single=not preview and self.shamanCount==1
+    local row=single and self.singleRow or self.row
+    local other=single and self.row or self.singleRow
+    if other and other.frame:IsShown() then other:Hide() end
+    local show=preview or self.inCombat and self.eligible and row and row.ready
     if not show or not row.list or #row.list==0 then self:Hide();return end
     if not row:Display(preview) then self:Hide();return end
     self.frame:Show();self.drag:Update(preview and not K.db.totems.locked)
@@ -354,13 +369,18 @@ function T:Listen(active)
     self.listening=active
     if not self.events then
         if not active then return end
-        self.events=CreateFrame("Frame");self.events:SetScript("OnEvent",function(_,event) T:Event(event) end)
+        self.events=CreateFrame("Frame");self.events:SetScript("OnEvent",function(_,event,unit) T:Event(event,unit) end)
     end
     self.events:UnregisterAllEvents()
     if active then for _,event in ipairs({"PLAYER_ENTERING_WORLD","ZONE_CHANGED_NEW_AREA","GROUP_ROSTER_UPDATE",
-        "PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED"}) do self.events:RegisterEvent(event) end end
+        "UNIT_CONNECTION","UNIT_FLAGS","UNIT_HEALTH","PLAYER_ALIVE","PLAYER_UNGHOST","PLAYER_DEAD","PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED"}) do self.events:RegisterEvent(event) end end
 end
-function T:Event(event)
+function T:Event(event,unit)
+    if event=="UNIT_HEALTH" or event=="UNIT_FLAGS" then
+        if not K.Plain(unit) or not self.shamanAlive or self.shamanAlive[unit]==nil then return end
+        local alive=aliveShaman(unit)
+        if self.shamanAlive[unit]==alive then return end
+    end
     if event=="PLAYER_REGEN_DISABLED" then
         self.inCombat=true;self.previewUntil=nil;K:CancelAfter("totems-preview");self:ScanScope();self:Display()
     elseif event=="PLAYER_REGEN_ENABLED" then

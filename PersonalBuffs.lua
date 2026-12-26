@@ -228,6 +228,7 @@ end
 function M:Refresh()
     if K.Movers.editing then self:Hide();return end
     if self.preview then self:Render(self:Samples());return end
+    if not K.db.personalBuffs.showInCombat and InCombatLockdown() then self:Hide();return end
     if not self.rules or read(UnitIsDeadOrGhost,"player")==true then self:Hide();return end
     self:Render(self:Reminders())
 end

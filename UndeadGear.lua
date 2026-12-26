@@ -51,66 +51,25 @@ end
 local function sceneKey()
     local scene,_,maxPlayers,instanceID,difficulty = K:MonitorArea()
     if K.db.undeadGear.areas[scene] ~= true then return end
-    if scene=="outdoor" or scene=="pvp" then return scene end
-    if maxPlayers ~= 5 and maxPlayers ~= 10 and maxPlayers ~= 20 then return end
-    return scene..":"..(K.Number(instanceID,0))..":"..(K.Number(difficulty,0))..":"..maxPlayers
+    return scene..":"..(K.Number(instanceID,0))..":"..(K.Number(difficulty,0))
 end
 
 function M:EligibleScene()
     -- The regen event can arrive before the combat APIs agree on the new state.
-    if self.loading or self.combatStarted or flag(call(InCombatLockdown)) ~= false
+    if self.loading or self.combatStarted or flag(call(InCombatLockdown)) == true
         or flag(call(UnitAffectingCombat,"player")) == true then return end
     return sceneKey()
 end
 
-local function zoneName(fn)
-    local name=text(call(fn))
-    if not name then return end
-    name=name:match("^%s*(.-)%s*$")
-    if name~="" and name~=UNKNOWN and name~="未知" and name:lower()~="unknown" then return name end
-end
-
-local function eligibleBoss()
-    if flag(call(UnitExists,"target"))~=true
-        or flag(call(UnitCanAttack,"player","target"))~=true
-        or flag(call(UnitIsEnemy,"player","target"))~=true
-        or flag(call(UnitIsPlayer,"target"))~=false
-        or flag(call(UnitPlayerControlled,"target"))~=false
-        or flag(call(UnitIsDeadOrGhost,"target"))~=false then return false end
-
+-- A level 63 non-boss is valid too. Boss-level targets report -1.
+local function eligibleTarget()
+    if flag(call(UnitExists,"target"))~=true or flag(call(UnitIsDeadOrGhost,"target"))==true
+        or flag(call(UnitIsPlayer,"target"))==true or flag(call(UnitPlayerControlled,"target"))==true then return false end
+    local enemy=flag(call(UnitIsEnemy,"player","target"))
+    if enemy==false or enemy==nil and flag(call(UnitCanAttack,"player","target"))~=true then return false end
     local level=K.Number(call(UnitLevel,"target"))
-    if level~=-1 and level~=63 then return false end
-    local classification=text(call(UnitClassification,"target"))
-    if flag(call(UnitIsBossMob,"target"))==true or classification=="worldboss" then return true end
-    for i=1,MAX_BOSS_FRAMES or 5 do
-        if flag(call(UnitIsUnit,"target","boss"..i))==true then return true end
-    end
-    -- The client also uses -1 for hostile mobs far above the player's level.
-    return level==-1 and (classification==nil or classification=="elite")
+    return level==-1 or level==63
 end
-
-local combatTerms = {"攻击强度", "攻擊強度", "伤害", "傷害", "法术强度", "法術強度", "法術能量",
-    "爆击", "爆擊", "暴击", "命中", "护甲", "護甲", "格挡", "格擋", "attack power", "damage",
-    "spell power", "critical strike", "hit rating", "hit chance", "armor", "block", "dodge", "parry"}
-local nonCombatTerms = {"经验", "經驗", "声望", "聲望", "experience", "reputation", "tracking", "追踪", "追蹤"}
-
-local function contains(value, terms)
-    for _,term in ipairs(terms) do
-        if value:find(term, 1, true) then return true end
-    end
-    return false
-end
-
-local function effectLine(value, kind)
-    local types = Enum and Enum.TooltipDataLineType
-    if types and kind ~= nil and (kind == types.ItemSpellTriggerOnEquip
-        or kind == types.ItemSpellTriggerOnUse or kind == types.ItemSpellTriggerOnProc) then return true end
-    return value:match("^%s*装备%s*:") or value:match("^%s*裝備%s*:")
-        or value:match("^%s*使用%s*:") or value:match("^%s*equip%s*:") or value:match("^%s*use%s*:")
-        or value:match("^%s*chance on hit%s*:")
-end
-
-
 local kinds={
     [1]={"野兽","野獸","beast"},[2]={"龙类","龍類","dragonkin"},
     [3]={"恶魔","惡魔","demon"},[4]={"元素生物","元素","elemental"},
@@ -120,18 +79,15 @@ local kinds={
 }
 local function targetType()
     local name,id=call(UnitCreatureType,"target")
-    if not K.Plain(name) or not K.Plain(id) then return end
-    name=text(name) and name:lower()
+    id=K.Number(id)
+    -- Only a known creature type can trigger a swap-out. An unreadable type is not "other".
+    if id and id>0 then return id end
+    name=text(name)
+    if not name then return end
+    name=name:lower()
     for n,words in pairs(kinds) do
-        for _,word in ipairs(words) do
-            if name==word then
-                if not id or id==n then return n,name end
-                return
-            end
-        end
+        for _,word in ipairs(words) do if name==word then return n end end
     end
-    local words=kinds[id]
-    if not name and words then return id,K.locale=="enUS" and words[#words] or words[1] end
 end
 
 -- EUI 10.2.2 BiomeGear localization keys. Geography stays entirely in EUI.
@@ -145,17 +101,20 @@ local keys={
 function M:Dependency()
     local e=EllesmereUI
     local ns=e and e._ModuleNS and e._ModuleNS.EllesmereUIForeverEssentials
-    if not (ns and ns.CurrentBiomes and e.GameName and e._Biome and e._Biome.Get) then
-        return L["请安装并启用 EUI 和 Forever 基础。"]
+    if not (ns and ns.CurrentBiomes and e.GameName and e._Biome and e._Biome.Get and e._BiomeGear and e._BiomeGear.Get) then
+        return L["未检测到 EUI 区域功能，请启用 EllesmereUI 和 Forever 基础。"]
     end
-    if call(e._Biome.Get,"enabled")~=true then return L["请在 EUI 的 Forever 基础启用「显示当前生物群系」。"] end
+    local zone=call(e._Biome.Get,"enabled")==true
+    local gear=call(e._BiomeGear.Get,"enabled")==true
+    if not zone or not gear then
+        return L["EUI 已加载。当前位置：%s　区域装备：%s。请在 Forever 基础中开启这两项。"]:format(
+            zone and L["已开启"] or L["未开启"],gear and L["已开启"] or L["未开启"])
+    end
     return nil,ns
 end
 local function area()
     local _,ns=M:Dependency()
-    if not ns or not zoneName(GetRealZoneText) then return end
-    local subzone=call(GetSubZoneText)
-    if not K.Plain(subzone) or type(subzone)~="string" then return end
+    if not ns then return end
     local current,list=call(ns and ns.CurrentBiomes)
     if not readable(current) or not readable(list) or not next(list) then return end
     local active,known,names={},{},{}
@@ -178,6 +137,27 @@ local function area()
     return active,known,table.concat(names,"、")
 end
 
+local function effectLine(value, kind)
+    local types = Enum and Enum.TooltipDataLineType
+    if types and kind ~= nil and (kind == types.ItemSpellTriggerOnEquip
+        or kind == types.ItemSpellTriggerOnUse or kind == types.ItemSpellTriggerOnProc) then return true end
+    return value:match("^%s*装备%s*:") or value:match("^%s*裝備%s*:")
+        or value:match("^%s*使用%s*:") or value:match("^%s*equip%s*:") or value:match("^%s*use%s*:")
+        or value:match("^%s*chance on hit%s*:")
+end
+local function effect(s,t)
+    if effectLine(s,t) then return true end
+    for _,p in pairs({ITEM_SPELL_TRIGGER_ONEQUIP,ITEM_SPELL_TRIGGER_ONUSE,ITEM_SPELL_TRIGGER_ONPROC,
+        (ITEM_SET_BONUS or ""):gsub("%%s.*","")}) do
+        if type(p)=="string" and p~="" and s:sub(1,#p)==p:lower():gsub("：",":") then return true end
+    end
+end
+local function contains(value, terms)
+    for _,term in ipairs(terms) do
+        if value:find(term, 1, true) then return true end
+    end
+    return false
+end
 local function output(s)
     s=s:gsub("(%d) +","%1"):gsub(" +(%d)","%1")
     -- Only explicit positive predicates. Reject ambiguous incoming modifiers.
@@ -251,29 +231,6 @@ local function biomeMatch(s,groups,only,previousOutput)
         end
     end
 end
-local function versus(s,kind)
-    if not contains(s,combatTerms) or contains(s,nonCombatTerms) then return end
-    for _,w in ipairs(kinds[kind]) do
-        local term=w:match("^%a") and ("%f[%a]"..w.."s?%f[%A]") or w
-        local ambiguous=(w=="元素" and contains(s,{"元素伤害","元素抗性","元素法术"}))
-            or (w=="恶魔" and s:find("恶魔猎手")) or (w=="demon" and s:find("demon hunter"))
-        if not ambiguous and
-            (s:find("对"..term) or s:find("對"..term) or s:find("抗击"..term)
-            or s:find("与"..term..".-战斗") or s:find("来自"..term)
-            or s:find("against "..term) or s:find("fighting "..term)
-            or s:find(" to "..term) or s:find(" from "..term)
-            or s:find("、"..term) and s:find("对") or s:find("和"..term) and s:find("对")
-            or s:find("against .- and "..term)) then return true end
-    end
-end
-local function effect(s,t)
-    if effectLine(s,t) then return true end
-    for _,p in pairs({ITEM_SPELL_TRIGGER_ONEQUIP,ITEM_SPELL_TRIGGER_ONUSE,ITEM_SPELL_TRIGGER_ONPROC,
-        (ITEM_SET_BONUS or ""):gsub("%%s.*","")}) do
-        if type(p)=="string" and p~="" and s:sub(1,#p)==p:lower():gsub("：",":") then return true end
-    end
-end
-
 local function eachEffect(raw,visit)
     local pieces={}
     -- Some clients put several explicitly labeled effects into one tooltip string.
@@ -323,7 +280,6 @@ function M:Scan(kind,label,groups,known)
     end
     local wornIDs={}
     for _,id in pairs(equipped) do wornIDs[id]=true end
-    local level=positiveID(call(UnitLevel,"player"))
     self.pending,self.dataIDs={},{}
     local function waitForItem(id)
         self.pending[id]=true
@@ -335,24 +291,29 @@ function M:Scan(kind,label,groups,known)
     local function inspect(id,worn,bag,slot)
         local fixed=knownUndeadGear[id]
         if not worn and wornIDs[id] then return end
+        -- The two Dawn trinkets are recognized by ID, even with uncached tooltips.
+        if not fixed and not groups then return end
+        if fixed and not ((kind==6 and not worn and db.suggest) or
+            (kind and kind~=6 and worn and db.warn)) then return end
         if not fixed and not worn and not flag(call(C_Item.IsEquippableItem,id)) then
             if flag(call(C_Item.IsItemDataCachedByID,id))==false then waitForItem(id) end
             return
         end
-        local info,_,_,_,min=call(C_Item.GetItemInfo,id)
-        if not worn and level and positiveID(min) and level<min then return end
-        local data
-        if worn then data=call(C_TooltipInfo.GetInventoryItem,"player",slot)
-        else data=call(C_TooltipInfo.GetBagItem,bag,slot) end
-        local lines=readable(data) and data.lines
-        if readable(data) and positiveID(data.dataInstanceID) then self.dataIDs[data.dataInstanceID]=true end
-        if not readable(lines) or not readable(lines[1]) then
-            waitForItem(id)
-            if not fixed then return end
-            lines={}
+        local info=call(C_Item and C_Item.GetItemInfo,id)
+        local lines={}
+        if not fixed then
+            local data
+            if worn then data=call(C_TooltipInfo.GetInventoryItem,"player",slot)
+            else data=call(C_TooltipInfo.GetBagItem,bag,slot) end
+            lines=readable(data) and data.lines
+            if readable(data) and positiveID(data.dataInstanceID) then self.dataIDs[data.dataInstanceID]=true end
+            if not readable(lines) or not readable(lines[1]) then
+                waitForItem(id)
+                return
+            end
+            if lines[1] and not K.Plain(lines[1].leftText) then return end
         end
-        if lines[1] and not K.Plain(lines[1].leftText) then return end
-        local name=lines[1] and text(lines[1].leftText) or text(info) or fixed and fixed.name
+        local name=text(info) or fixed and fixed.name or lines[1] and text(lines[1].leftText)
         if not name then return end
         local icon
         local function add(reason)
@@ -363,34 +324,18 @@ function M:Scan(kind,label,groups,known)
             local rows=worn and removeRows or equipRows
             if not seen[row] then rows[#rows+1]=row;seen[row]=true end
         end
+        if fixed then
+            add(id==13209 and L["对亡灵提高攻击强度"] or L["对亡灵提高法术伤害"])
+            return
+        end
         local matching,removals={},{}
         local function keep(reason) matching[#matching+1]=reason end
         local function inactiveBiome(reason)
             removals[#removals+1]=L["当前群系不匹配 · "]..reason
         end
-        local function inactiveTarget(reason)
-            removals[#removals+1]=L["当前首领条件不匹配 · "]..reason
-        end
-        local matchedTarget=false
         local function inspectEffect(fullText)
-            if groups then
-                addBiomeReasons(fullText,groups,db.outputOnly,keep)
-                if worn then addBiomeReasons(fullText,known,db.outputOnly,inactiveBiome) end
-            end
-            if not kind then return end
-            local stats=fullText:lower():gsub("。","\n"):gsub("；","\n"):gsub("%.%s+","\n")
-            for clause in stats:gmatch("[^\r\n;]+") do
-                for k in pairs(kinds) do
-                    if (k==kind or (worn and db.warn)) and versus(clause,k) then
-                        if k==kind then
-                            matchedTarget=true
-                            if worn or db.suggest then keep(label.." · "..fullText) end
-                        elseif worn and db.warn then
-                            inactiveTarget(fullText)
-                        end
-                    end
-                end
-            end
+            addBiomeReasons(fullText,groups,db.outputOnly,keep)
+            if worn then addBiomeReasons(fullText,known,db.outputOnly,inactiveBiome) end
         end
         for i=2,#lines do
             local line=lines[i]
@@ -400,11 +345,6 @@ function M:Scan(kind,label,groups,known)
                 raw=raw:gsub("|c%x%x%x%x%x%x%x%x",""):gsub("|r","")
                 if effect(raw:lower():gsub("：",":"),line.type) then eachEffect(raw,inspectEffect) end
             end
-        end
-        if fixed then
-            local reason=L["亡灵专用 · #"]..id
-            if kind==6 and not matchedTarget and (worn or db.suggest) then keep(reason)
-            elseif worn and db.warn and kind and kind~=6 and #removals==0 then inactiveTarget(reason) end
         end
         if worn then
             if #matching==0 then for _,reason in ipairs(removals) do add(reason) end end
@@ -416,7 +356,7 @@ function M:Scan(kind,label,groups,known)
         local id=equipped[slot]
         if id then inspect(id,true,nil,slot) end
     end
-    if (groups and next(groups)) or (kind and db.suggest) then
+    if (groups and next(groups)) or (kind==6 and db.suggest) then
         for bag=0,4 do
             for slot=1,K.Number(call(C_Container.GetContainerNumSlots,bag),0) do
                 local id=positiveID(call(C_Container.GetContainerItemID,bag,slot))
@@ -443,7 +383,7 @@ end
 local function layoutBody(body,rows,names,preview)
     local size=K.Clamp(K.db.undeadGear.fontSize,10,32)
     local width=math.floor(math.min(UIParent:GetWidth()-40,math.max(430,size*32)))
-    local title=preview and L["条件装备提醒 · 预览 · 点击收起"] or L["条件装备提醒 · 点击收起"]
+    local title=preview and L["条件装备提醒 · 预览 · 点击收起"] or L["条件装备提醒 · 点击后 5 分钟内不再提醒，/reload 后重置"]
     if names and names~="" then title=title.."  "..names end
     body:SetFont(STANDARD_TEXT_FONT,size,"OUTLINE")
     body:SetWidth(width-24)
@@ -588,9 +528,9 @@ function M:Refresh()
     if self.previewing then self:Draw(previewRows());return end
     if muted then return end
     local db=K.db.undeadGear
-    if K.PlayerIsDead() or not eligibleBoss() then self.frame:Hide();return end
+    if K.PlayerIsDead() then self.frame:Hide();return end
     local kind,label
-    if db.target and (db.warn or db.suggest) then kind,label=targetType() end
+    if db.target and eligibleTarget() and (db.warn or db.suggest) then kind,label=targetType() end
     local groups,known,names
     if db.area then groups,known,names=area() end
     if not kind and not groups then self.frame:Hide();return end
@@ -639,7 +579,23 @@ function M:OnEvent(event,id)
     end
     self:Schedule()
 end
+local function syncEUI()
+    K:After("gear-eui-options",0,function()
+        M:Apply()
+        K:Signal("SETTINGS")
+    end)
+end
 function M:Apply()
+    local e=EllesmereUI
+    if e and hooksecurefunc then
+        for _,key in ipairs({"_Biome","_BiomeGear"}) do
+            local api=e[key]
+            if api and self[key]~=api and type(api.Apply)=="function" then
+                hooksecurefunc(api,"Apply",syncEUI)
+                self[key]=api
+            end
+        end
+    end
     self:Create()
     if not self.events then
         self.events=CreateFrame("Frame")

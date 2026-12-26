@@ -6,7 +6,7 @@
 ## Notes-zhTW: 團隊增益密語、飾品、藥劑、裝備觸發、圖騰、目標減益與 DBM 計時。
 ## Notes-zhCN: 团队 Buff、饰品、爆发、图腾、目标 Debuff、冷却就绪、仇恨、战斗计时与材料药剂清单。
 ## Author: KZZ
-## Version: 1.12.77
+## Version: 1.12.78
 ## Category: KZZ
 ## Group: KzzRaidToolbox
 ## SavedVariables: KzzRaidToolboxDB
