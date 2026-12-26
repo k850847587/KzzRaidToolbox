@@ -1581,12 +1581,13 @@ end
 function U:BuildGearArea(parent)
     self:Section(parent,L["区域加成"])
     local module=K.UndeadGear
-    local status=self:Paragraph(parent,module:Dependency() or L["EUI 当前位置和区域装备均已开启。区域判定跟随 EUI，检查穿戴装备和背包物品。"],52)
+    local ready=L["EUI 区域识别可用。关闭「当前位置」和「生物群系装备」按钮也能检查穿戴装备和背包物品。"]
+    local status=self:Paragraph(parent,module:Dependency() or ready,52)
     local toggle=gearOption(self,parent,"area",L["启用区域加成提醒"])
     local output=gearOption(self,parent,"outputOnly",L["仅提示输出加成"])
     self.refreshers[#self.refreshers+1]=function()
         local reason=module:Dependency()
-        status:SetText(reason or L["EUI 当前位置和区域装备均已开启。区域判定跟随 EUI，检查穿戴装备和背包物品。"])
+        status:SetText(reason or ready)
         enabled(toggle,not reason)
         enabled(output,not reason and K.db.undeadGear.area)
     end

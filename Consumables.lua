@@ -288,7 +288,12 @@ function M:PresetRows(area,name)
     return rows
 end
 
-local function readBuff(buffID)
+local function readBuff(buffID,restricted)
+    if restricted then
+        local check=C_Secrets.ShouldSpellAuraBeSecret
+        local hidden=call(check,buffID)
+        if not K.Plain(hidden) or hidden~=false then return {known=false} end
+    end
     local ok,aura=pcall(C_UnitAuras.GetPlayerAuraBySpellID,buffID)
     if not ok or not K.Plain(aura) then return {known=false} end
     if not aura then return {known=true,present=false} end
@@ -353,13 +358,14 @@ function M:MealClick(button,mouse)
 end
 
 function M:DrugState(row)
+    local restricted=false
     if C_Secrets and C_Secrets.ShouldAurasBeSecret then
         local secret=call(C_Secrets.ShouldAurasBeSecret)
-        if not K.Plain(secret) or secret~=false then return {known=false} end
+        restricted=not K.Plain(secret) or secret~=false
     end
     if not C_UnitAuras or not C_UnitAuras.GetPlayerAuraBySpellID then return {known=false} end
-    if not row.variants then return readBuff(row.buffID) end
-    if row.group.key=="food" then
+    if not row.variants then return readBuff(row.buffID,restricted) end
+    if row.group.key=="food" and not restricted and not combat() then
         local eating=self:EatingState(row)
         if eating then return eating end
     end
@@ -370,7 +376,7 @@ function M:DrugState(row)
         local id=variant.buffID
         if not seen[id] then
             seen[id]=true
-            local state=readBuff(id)
+            local state=readBuff(id,restricted)
             if state.present then
                 local left,right=row.choices[1],row.choices[2]
                 state.variant=(left and left.buffID==id and left) or (right and right.buffID==id and right) or variant
@@ -503,7 +509,7 @@ function M:Render(rows,states,preview)
         elseif missing then
             b.time:SetTextColor(1,.35,.3)
             b.time:SetText(L["缺"])
-        elseif not state.known then b.time:SetText("?") end
+        end
         b:Show()
     end
     for key,b in pairs(self.buttons) do if not seen[key] then self:Actions(b,{},true);self:StopButton(b);b:Hide() end end
@@ -660,8 +666,14 @@ function M:CombatAuras()
         local b=self.buttons[row.key]
         if b and b.row==row and not row.slot then
             local state=self:DrugState(row)
-            if state and state.known then
-                b.state=state
+            b.state=state
+            if not state.known then
+                -- Keep the secure action and icon. Unknown is not a missing buff.
+                b.icon:SetDesaturated(false)
+                K.ButtonGlow:Stop(b)
+                if b.binding then b.binding:SetEnabled(false) end
+                b.time:SetText(row.missing and L["缺"] or "")
+            else
                 b.icon:SetDesaturated(not state.present)
                 if state.present then K.ButtonGlow:Stop(b) else K.ButtonGlow:Start(b) end
                 if not state.eating then
@@ -715,7 +727,12 @@ function M:CombatPause()
     self.active=false
     self.combatVisible=K.db.consumables.showInCombat and self.frame and self.frame:IsShown()
         and not self.previewUntil and not K.Movers.editing and not K.PlayerIsDead() or false
-    if not self.combatVisible then self:StopGlows() end
+    if self.combatVisible then
+        self:CombatAuras()
+        if self.hover then self:Tooltip(self.hover) end
+    else
+        self:StopGlows()
+    end
     self.previewUntil=nil
     self:Watch("combat")
 end
@@ -824,7 +841,7 @@ local function showWeaponEffect(effect,label)
     end
 end
 function M:Tooltip(b)
-    if combat() or not b:IsShown() or not GameTooltip then return end
+    if not b:IsShown() or not GameTooltip then return end
     local row,state=b.row,b.state;if not row then return end
     GameTooltip:SetOwner(b,"ANCHOR_RIGHT");GameTooltip:ClearLines()
     if self.previewUntil then GameTooltip:AddLine(row.name,1,.82,0);GameTooltip:AddLine(L["预览"],.7,.7,.7)
@@ -880,7 +897,8 @@ function M:Tooltip(b)
         end
         if row.missing then GameTooltip:AddLine(L["背包中没有可用的"]..row.title..L["。"],1,.35,.3,true) end
     else
-        if GameTooltip.SetItemByID then GameTooltip:SetItemByID(row.id) else GameTooltip:AddLine(row.name,1,.82,0) end
+        if not combat() and GameTooltip.SetItemByID then GameTooltip:SetItemByID(row.id)
+        else GameTooltip:AddLine(row.name,1,.82,0) end
         GameTooltip:AddLine(L["背包："]..self:Count(row.id)..L[" 个"],1,1,1)
         if row.usable then GameTooltip:AddLine(L["左／右：使用"],.6,.85,1) end
     end

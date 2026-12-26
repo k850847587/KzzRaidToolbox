@@ -4,22 +4,20 @@ K.ReleaseNotes=M
 
 -- Keep the two delivery logs identical to these in-game entries.
 M.notes={
-    zhCN=[=[KZZ 打本工具箱 1.12.78
+    zhCN=[=[KZZ 打本工具箱 1.12.79
 2026-12-26
 
-• 战斗计时设置显示 EUI 独立计时的开启状态和工具箱是否已避让。
-• 条件装备提醒只检查敌对的 63 级或问号等级怪物。选中亡灵时提醒换上背包中的黎明之印或黎明符文，选中其他类型时提醒换下已佩戴的这两件饰品。
-• 区域加成跟随 EUI 当前位置。设置中显示 EUI 相关开关状态，缺少依赖时置灰。点击任一装备提醒可静默两类提醒 5 分钟，/reload 可提前恢复。
-• 图腾监控只统计小队内在线且存活的萨满。1 名时只看风怒，2 名及以上增加大地之力、风之优雅和法力之泉。战士和盗贼跳过法力之泉。移除手动选择和排序。
-• 团队 Buff、个人 Buff、磨刀石与药剂分别新增战斗中显示开关。战斗中可手动请求 Buff，自动请求留到脱战后。药剂按钮保留进战前的左右键设置。]=],
-    enUS=[=[KZZ Raid Toolbox 1.12.78
+• 区域加成提醒直接读取 EUI 区域信息。关闭「当前位置」和「生物群系装备」仍可检查身上和背包里的装备。
+• 设置页显示 EUI 区域识别状态。亡灵饰品提醒独立判断目标类型、等级和饰品位置。
+• 修正进战时萨满状态暂时不可读导致风怒提醒消失的问题。确认死亡或离线的萨满仍会排除。
+• 磨刀石与药剂恢复战斗中鼠标提示。无法读取增益时保留图标，清空倒计时和缺失发光，移除问号。]=],
+    enUS=[=[KZZ Raid Toolbox 1.12.79
 December 26, 2026
 
-• Combat Timer now shows whether the EUI standalone timer is enabled and whether the toolbox has stepped aside.
-• Target reminders check hostile level 63 or skull-level creatures. Against Undead, the reminder suggests equipping Seal of the Dawn or Rune of the Dawn from your bags. Against other creature types it suggests removing either trinket if equipped.
-• Biome reminders use EUI's current location. The settings show both required EUI switches and disable unavailable controls. Click either gear reminder to mute both for five minutes. Use /reload to reset early.
-• Totem Tracking counts only living, online shamans in your subgroup. One shows Windfury only. Two or more add Strength of Earth, Grace of Air and Mana Spring. Warriors and rogues skip Mana Spring. Manual selection and ordering have been removed.
-• Team Buffs, Personal Buffs and Stones & Elixirs each have a Show in combat option. Click to request a buff in combat. Automatic requests wait until combat ends. Consumables retain their pre-combat left and right click bindings.]=],
+• Area bonus reminders now read the current biome directly from EUI. Both Show Current Biome and Biome Gear can be hidden while the toolbox checks equipped items and bags.
+• Settings show whether EUI biome detection is available. Dawn trinket alerts work independently using the target's type and level and the trinkets in your bags or equipment.
+• Fixed Windfury reminders disappearing when a shaman's status becomes unavailable on pull. Confirmed dead and offline shamans remain excluded.
+• Restored combat tooltips for sharpening stones and consumables. Unreadable buffs keep their icons without a question mark, stale timer or missing-buff glow.]=],
 }
 
 local function newer(current,previous)

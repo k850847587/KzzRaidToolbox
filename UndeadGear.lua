@@ -99,16 +99,11 @@ local keys={
     [9326]={"City","stronghold"},
 }
 function M:Dependency()
-    local e=EllesmereUI
+    -- CurrentBiomes resolves the current zone on demand, even with both minimap widgets hidden.
+    local e=K:EllesmereActive() and EllesmereUI
     local ns=e and e._ModuleNS and e._ModuleNS.EllesmereUIForeverEssentials
-    if not (ns and ns.CurrentBiomes and e.GameName and e._Biome and e._Biome.Get and e._BiomeGear and e._BiomeGear.Get) then
+    if not (ns and type(ns.CurrentBiomes)=="function" and type(e.GameName)=="function") then
         return L["未检测到 EUI 区域功能，请启用 EllesmereUI 和 Forever 基础。"]
-    end
-    local zone=call(e._Biome.Get,"enabled")==true
-    local gear=call(e._BiomeGear.Get,"enabled")==true
-    if not zone or not gear then
-        return L["EUI 已加载。当前位置：%s　区域装备：%s。请在 Forever 基础中开启这两项。"]:format(
-            zone and L["已开启"] or L["未开启"],gear and L["已开启"] or L["未开启"])
     end
     return nil,ns
 end
@@ -579,23 +574,7 @@ function M:OnEvent(event,id)
     end
     self:Schedule()
 end
-local function syncEUI()
-    K:After("gear-eui-options",0,function()
-        M:Apply()
-        K:Signal("SETTINGS")
-    end)
-end
 function M:Apply()
-    local e=EllesmereUI
-    if e and hooksecurefunc then
-        for _,key in ipairs({"_Biome","_BiomeGear"}) do
-            local api=e[key]
-            if api and self[key]~=api and type(api.Apply)=="function" then
-                hooksecurefunc(api,"Apply",syncEUI)
-                self[key]=api
-            end
-        end
-    end
     self:Create()
     if not self.events then
         self.events=CreateFrame("Frame")

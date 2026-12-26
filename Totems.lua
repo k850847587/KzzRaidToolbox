@@ -60,14 +60,23 @@ function T:IconLayout(rows)
     local width,height,positions=K.Movers:IconLayout(rows,size,gap,self:Growth())
     return width,height,positions,size,gap
 end
-local function aliveShaman(unit)
+local function aliveShaman(unit,previous)
+    local online=call(UnitIsConnected,unit)
+    if K.Plain(online) and online==false then return false end
+    if not yes(online) and not yes(call(UnitExists,unit)) then return false end
     local dead=call(UnitIsDeadOrGhost,unit)
-    return yes(call(UnitIsConnected,unit)) and K.Plain(dead) and dead==false
+    if K.Plain(dead) and type(dead)=="boolean" then return not dead end
+    if yes(call(UnitIsDead,unit)) or yes(call(UnitIsGhost,unit)) then return false end
+    -- A restricted result on pull must not drop a living party member.
+    -- Keep confirmed deaths until a readable update or a resurrection.
+    return previous~=false
 end
 function T:ScanScope()
     self.eligible=false
     self.shamanCount=0
-    self.shamanAlive={}
+    local previous=self.shamanAlive or {}
+    local oldGUIDs=self.shamanGUIDs or {}
+    self.shamanAlive,self.shamanGUIDs={},{}
     local inside,kind=call(IsInInstance)
     if not yes(inside) or not K.Plain(kind) or (kind~="party" and kind~="raid") or not yes(call(IsInGroup)) then return end
     local raid=yes(call(IsInRaid))
@@ -84,7 +93,12 @@ function T:ScanScope()
     local function countShaman(unit)
         local _,class=call(UnitClass,unit)
         if K.Plain(class) and class=="SHAMAN" then
-            local alive=aliveShaman(unit)
+            local guid=call(UnitGUID,unit)
+            if not K.Plain(guid) then guid=nil end
+            self.shamanGUIDs[unit]=guid
+            local last=previous[unit]
+            if guid and oldGUIDs[unit]~=guid then last=nil end
+            local alive=aliveShaman(unit,last)
             self.shamanAlive[unit]=alive
             if not alive then return end
             self.shamanCount=self.shamanCount+1
@@ -378,7 +392,7 @@ end
 function T:Event(event,unit)
     if event=="UNIT_HEALTH" or event=="UNIT_FLAGS" then
         if not K.Plain(unit) or not self.shamanAlive or self.shamanAlive[unit]==nil then return end
-        local alive=aliveShaman(unit)
+        local alive=aliveShaman(unit,self.shamanAlive[unit])
         if self.shamanAlive[unit]==alive then return end
     end
     if event=="PLAYER_REGEN_DISABLED" then
