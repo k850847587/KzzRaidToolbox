@@ -912,7 +912,7 @@ function U:BuildTotems(parent)
     self:Check(parent,L["仅缺失时显示"],function() return db.missingOnly end,
         function(v) db.missingOnly=v;apply();self:Refresh() end,
         L["只显示缺少的图腾，获得增益后剩余图标自动收拢。"])
-    self:Paragraph(parent,L["副本战斗中只统计所在小队在线且存活的萨满。1 名只监控风怒，2 名及以上增加大地、优雅和法力之泉。战士和盗贼忽略法力之泉。"])
+    self:Paragraph(parent,L["副本战斗中按全团或五人队伍名单统计萨满，死亡或离线仍计入。0 名隐藏，1 名监控大地之力、风怒和法力之泉，2 名及以上再加风之优雅。战士和盗贼跳过法力之泉，法系和治疗跳过风怒与大地之力。"])
     local preview=button(parent,L["预览图标（10秒）"],220,function() K.Totems:Preview() end)
     preview:SetPoint("TOPLEFT",12,-parent.cursor);parent.cursor=parent.cursor+46
     self:Range(parent,L["图标大小"],function() return K.db.totems.size end,

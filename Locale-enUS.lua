@@ -1034,7 +1034,7 @@ L["EUI 区域识别可用。关闭「当前位置」和「生物群系装备」�
 L["EUI 独立战斗计时已开启，工具箱已自动避让。"] = "EUI's standalone combat timer is on. The toolbox timer is suppressed."
 L["未检测到已启用的 EUI 独立战斗计时，工具箱无需避让。"] = "No active EUI standalone combat timer detected. The toolbox timer is available."
 L["仅检测敌对的 63 级或问号等级怪物。只监控黎明之印（攻强）和黎明符文（法伤）。"] = "Checks hostile level 63 and skull-level creatures. Only Seal of the Dawn (AP) and Rune of the Dawn (spell damage) are tracked."
-L["副本战斗中只统计所在小队在线且存活的萨满。1 名只监控风怒，2 名及以上增加大地、优雅和法力之泉。战士和盗贼忽略法力之泉。"] = "Only living, online shamans in your subgroup count. One shaman shows Windfury only. Two or more add Strength, Grace and Mana Spring. Warriors and rogues skip Mana Spring."
+L["副本战斗中按全团或五人队伍名单统计萨满，死亡或离线仍计入。0 名隐藏，1 名监控大地之力、风怒和法力之泉，2 名及以上再加风之优雅。战士和盗贼跳过法力之泉，法系和治疗跳过风怒与大地之力。"] = "Counts the entire raid or party roster, including dead and offline shamans. In instances, zero hides the tracker. One tracks Strength of Earth, Windfury and Mana Spring. Two or more add Grace of Air. Warriors and rogues skip Mana Spring. Casters and healers skip Windfury and Strength of Earth."
 L["在地下城、团队副本或战场组队时监控自身 Buff。战斗中可手动点击请求，自动请求只在脱战后发送。客户端限制发言时，请在输入框按回车发送。"] = "Track your buffs in dungeons, raids and battlegrounds. Click to request in combat. Automatic requests wait until combat ends. Press Enter if the client only allows a draft."
 L["战斗中保留进战前的按钮和左右键绑定。点击可使用允许在战斗中使用的物品，脱战后重新选择背包物品。"] = "Combat keeps the pre-combat buttons and click bindings. Click items usable in combat. Bag choices refresh after combat."
 L["只显示缺少的图腾，获得增益后剩余图标自动收拢。"] = "Only show missing totems. Remaining icons close the gaps as buffs are gained."

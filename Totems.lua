@@ -11,7 +11,6 @@ T.definitions={
     {key="windfury",name=L["风怒图腾"],shortName=L.TOTEM_SHORT_WINDFURY,icon="Spell_Nature_Windfury",ids={8515,10609,10612}},
     {key="mana",name=L["法力之泉图腾"],shortName=L.TOTEM_SHORT_MANA,icon="Spell_Nature_ManaRegenTotem",ids={5677,10491,10493,10494}},
 }
-local byKey={};for _,def in ipairs(T.definitions) do byKey[def.key]=def end
 local coordinates={TOPLEFT={0,1},TOP={.5,1},TOPRIGHT={1,1},LEFT={0,.5},CENTER={.5,.5},RIGHT={1,.5},
     BOTTOMLEFT={0,0},BOTTOM={.5,0},BOTTOMRIGHT={1,0}}
 local layoutTemplate="DisableUntrustedLayoutScriptsTemplate"
@@ -21,7 +20,7 @@ local sides={
 }
 local function call(fn,...)
     if type(fn)~="function" then return end
-    local ok,a,b,c=pcall(fn,...);if ok then return a,b,c end
+    local ok,a,b,c,d,e,f=pcall(fn,...);if ok then return a,b,c,d,e,f end
 end
 local function yes(value) return K.Plain(value) and value==true end
 local function showGlow(frame,animation,show)
@@ -37,12 +36,19 @@ function T:UsesMana()
     local _,class=call(UnitClass,"player")
     return K.Plain(class) and class~="WARRIOR" and class~="ROGUE"
 end
+local function physicalTotems()
+    local mode=K.CharacterStats:GetProfile().autoMode
+    return mode=="melee" or mode=="ranged"
+end
 function T:Selection(single)
-    if single then return {byKey.windfury} end
     local list={}
     local mana=self:UsesMana()
+    local physical=physicalTotems()
     for _,def in ipairs(self.definitions) do
-        if def.key~="mana" or mana then list[#list+1]=def end
+        if (def.key=="mana" and mana) or (def.key=="agility" and not single)
+            or (physical and (def.key=="earth" or def.key=="windfury")) then
+            list[#list+1]=def
+        end
     end
     return list
 end
@@ -60,58 +66,26 @@ function T:IconLayout(rows)
     local width,height,positions=K.Movers:IconLayout(rows,size,gap,self:Growth())
     return width,height,positions,size,gap
 end
-local function aliveShaman(unit,previous)
-    local online=call(UnitIsConnected,unit)
-    if K.Plain(online) and online==false then return false end
-    if not yes(online) and not yes(call(UnitExists,unit)) then return false end
-    local dead=call(UnitIsDeadOrGhost,unit)
-    if K.Plain(dead) and type(dead)=="boolean" then return not dead end
-    if yes(call(UnitIsDead,unit)) or yes(call(UnitIsGhost,unit)) then return false end
-    -- A restricted result on pull must not drop a living party member.
-    -- Keep confirmed deaths until a readable update or a resurrection.
-    return previous~=false
-end
 function T:ScanScope()
     self.eligible=false
     self.shamanCount=0
-    local previous=self.shamanAlive or {}
-    local oldGUIDs=self.shamanGUIDs or {}
-    self.shamanAlive,self.shamanGUIDs={},{}
     local inside,kind=call(IsInInstance)
     if not yes(inside) or not K.Plain(kind) or (kind~="party" and kind~="raid") or not yes(call(IsInGroup)) then return end
-    local raid=yes(call(IsInRaid))
     local count=math.floor(K.Clamp(call(GetNumGroupMembers),0,40))
-    -- Totem buffs are party-wide. Other raid parties cannot supply the second air totem.
-    local ownGroup
-    if raid then
-        local index=K.Number(call(UnitInRaid,"player"))
-        if index then
-            local _,_,group=call(GetRaidRosterInfo,index)
-            ownGroup=K.Number(group)
+    local raid=yes(call(IsInRaid))
+    -- Count roster slots across all subgroups, regardless of connection or life state.
+    for i=1,count do
+        local class
+        if raid then
+            local _,_,_,_,_,token=call(GetRaidRosterInfo,i)
+            if K.Plain(token) and type(token)=="string" then class=token end
         end
-    end
-    local function countShaman(unit)
-        local _,class=call(UnitClass,unit)
-        if K.Plain(class) and class=="SHAMAN" then
-            local guid=call(UnitGUID,unit)
-            if not K.Plain(guid) then guid=nil end
-            self.shamanGUIDs[unit]=guid
-            local last=previous[unit]
-            if guid and oldGUIDs[unit]~=guid then last=nil end
-            local alive=aliveShaman(unit,last)
-            self.shamanAlive[unit]=alive
-            if not alive then return end
-            self.shamanCount=self.shamanCount+1
+        if not class then
+            local unit=raid and "raid"..i or (i==1 and "player" or "party"..(i-1))
+            local _,token=call(UnitClass,unit)
+            if K.Plain(token) then class=token end
         end
-    end
-    if raid and ownGroup then
-        for i=1,count do
-            local _,_,group=call(GetRaidRosterInfo,i)
-            if K.Number(group)==ownGroup then countShaman("raid"..i) end
-        end
-    else
-        countShaman("player")
-        for i=1,math.min(4,math.max(0,count-1)) do countShaman("party"..i) end
+        if class=="SHAMAN" then self.shamanCount=self.shamanCount+1 end
     end
     self.eligible=self.shamanCount>0
 end
@@ -383,18 +357,13 @@ function T:Listen(active)
     self.listening=active
     if not self.events then
         if not active then return end
-        self.events=CreateFrame("Frame");self.events:SetScript("OnEvent",function(_,event,unit) T:Event(event,unit) end)
+        self.events=CreateFrame("Frame");self.events:SetScript("OnEvent",function(_,event) T:Event(event) end)
     end
     self.events:UnregisterAllEvents()
     if active then for _,event in ipairs({"PLAYER_ENTERING_WORLD","ZONE_CHANGED_NEW_AREA","GROUP_ROSTER_UPDATE",
-        "UNIT_CONNECTION","UNIT_FLAGS","UNIT_HEALTH","PLAYER_ALIVE","PLAYER_UNGHOST","PLAYER_DEAD","PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED"}) do self.events:RegisterEvent(event) end end
+        "PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED"}) do self.events:RegisterEvent(event) end end
 end
-function T:Event(event,unit)
-    if event=="UNIT_HEALTH" or event=="UNIT_FLAGS" then
-        if not K.Plain(unit) or not self.shamanAlive or self.shamanAlive[unit]==nil then return end
-        local alive=aliveShaman(unit,self.shamanAlive[unit])
-        if self.shamanAlive[unit]==alive then return end
-    end
+function T:Event(event)
     if event=="PLAYER_REGEN_DISABLED" then
         self.inCombat=true;self.previewUntil=nil;K:CancelAfter("totems-preview");self:ScanScope();self:Display()
     elseif event=="PLAYER_REGEN_ENABLED" then
@@ -405,13 +374,19 @@ function T:Event(event,unit)
         end)
     end
 end
+local function onProfile()
+    if T.active and not InCombatLockdown() and T.physical~=physicalTotems() then T:Apply() end
+end
 function T:Apply()
     K:CancelAfter("totems-scope")
     self.active=K.db.totems.enabled
     self.inCombat=InCombatLockdown() and true or false
     if not self.active then
+        K.CharacterStats:Unsubscribe(self)
         self.previewUntil=nil;K:CancelAfter("totems-preview");self:Hide();self:Listen(false);return
     end
+    K.CharacterStats:Subscribe(self,onProfile)
+    self.physical=physicalTotems()
     self:Listen(true);self:Layout();self:ScanScope();self:Display()
 end
 function T:Preview()
