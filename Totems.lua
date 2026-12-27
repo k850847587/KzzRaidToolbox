@@ -45,7 +45,7 @@ function T:Selection(single)
     local mana=self:UsesMana()
     local physical=physicalTotems()
     for _,def in ipairs(self.definitions) do
-        if (def.key=="mana" and mana) or (def.key=="agility" and not single)
+        if (def.key=="mana" and mana) or (physical and def.key=="agility" and not single)
             or (physical and (def.key=="earth" or def.key=="windfury")) then
             list[#list+1]=def
         end

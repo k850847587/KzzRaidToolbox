@@ -4,18 +4,16 @@ K.ReleaseNotes=M
 
 -- Keep the two delivery logs identical to these in-game entries.
 M.notes={
-    zhCN=[=[KZZ 打本工具箱 1.12.80
+    zhCN=[=[KZZ 打本工具箱 1.12.81
 2026-12-27
 
-• 图腾监控按整个团队或五人队伍名单统计萨满，跨小队计算。死亡、复活和上下线不改变监控项目。
-• 副本战斗中，没有萨满时隐藏，1 名监控大地之力、风怒和法力之泉，2 名及以上再监控风之优雅。
-• 战士、盗贼不监控法力之泉。法系、治疗天赋不监控风怒和大地之力。切换天赋后自动更新。]=],
-    enUS=[=[KZZ Raid Toolbox 1.12.80
+• 图腾监控调整。队伍或团队中有萨满时，法系和治疗天赋只监控法力之泉。
+• 只有物理天赋在队伍或团队中有 2 名及以上萨满时才监控风之优雅。]=],
+    enUS=[=[KZZ Raid Toolbox 1.12.81
 December 27, 2026
 
-• Totem tracking now counts shamans across the entire raid or party roster. Death, resurrection and connection changes no longer affect the selection.
-• In dungeon and raid combat, the tracker hides with no shamans. One shaman enables Strength of Earth, Windfury and Mana Spring. Two or more add Grace of Air.
-• Warriors and rogues skip Mana Spring. Caster and healer builds skip Windfury and Strength of Earth. Changing talents updates the selection automatically.]=],
+• Caster and healer builds now track only Mana Spring when the party or raid has at least one shaman.
+• Grace of Air is tracked only for physical builds with two or more shamans on the roster.]=],
 }
 
 local function newer(current,previous)
