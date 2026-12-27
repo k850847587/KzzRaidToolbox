@@ -4,16 +4,18 @@ K.ReleaseNotes=M
 
 -- Keep the two delivery logs identical to these in-game entries.
 M.notes={
-    zhCN=[=[KZZ 打本工具箱 1.12.82
+    zhCN=[=[KZZ 打本工具箱 1.12.83
 2026-12-27
 
-• 天赋识别与 KZZ Ellesmere 增强同步。打本清单按天赋显示猫德、熊德、奶德或鸟德。
-• 清单和磨刀石与药剂使用同一套猫德、熊德判断规则，变形时沿用当前天赋。]=],
-    enUS=[=[KZZ Raid Toolbox 1.12.82
+• 磨刀石与药剂开启「战斗中显示」后，药剂、合剂和食物的增益计时可在战斗中更新。增益生效时显示原色和剩余时间，缺少时图标褪色发光。
+• 战斗中同步刷新武器涂抹状态。读取受限时优先由游戏显示药剂增益，无法使用原生显示时保留上次已确认且未到期的计时。
+• 战斗中保留进战前的图标位置和左右键绑定。]=],
+    enUS=[=[KZZ Raid Toolbox 1.12.83
 December 27, 2026
 
-• Talent detection is aligned with KZZ Ellesmere Enhancements. The preparation list distinguishes Cat, Bear, Restoration and Balance druid builds.
-• The preparation list and consumable recommendations use the same bear and cat talent checks. Shapeshifting keeps the selected build.]=],
+• With Show in combat enabled, elixirs, flasks and food now update their buff timers in combat. Active buffs show their remaining time in full color. Missing buffs are desaturated and glow.
+• Weapon coatings also refresh in combat. Restricted consumable auras use the native display when available, with the last confirmed timer as a fallback until expiry.
+• Icon positions and left and right click bindings stay fixed during combat.]=],
 }
 
 local function newer(current,previous)

@@ -464,6 +464,113 @@ function M:SetEatingGlow(button,on,size)
     if not button.eatingPulse:IsPlaying() then button.eatingPulse:Play() end
 end
 
+-- When Lua cannot read an aura, the client displays it above the missing
+-- artwork. Allocate the container, anchors and candidate list before lockdown.
+local function stopNative(b)
+    if not b.nativeActive then return end
+    b.nativeActive=nil
+    b.auraLayer:Hide()
+    call(b.auraLayer.SetEnabled,b.auraLayer,false)
+end
+local function prepareNative(b,row,fontSize)
+    stopNative(b)
+    b.nativeReady=nil
+    if row.slot then return end
+    local ids,order={},{}
+    local function include(id)
+        if id and not ids[id] then ids[id]=true;order[#order+1]=id end
+    end
+    if row.variants then
+        for _,choice in ipairs(row.variants) do include(choice.buffID) end
+    else include(row.buffID) end
+    if #order==0 then return end
+    local token=table.concat(order,",")
+    if not M.auraFont then M.auraFont=CreateFont("KzzRaidToolboxConsumableAuraTime") end
+    if M.auraFontSize~=fontSize then
+        M.auraFont:SetFont(GameFontNormal:GetFont(),fontSize,"THICKOUTLINE")
+        M.auraFontSize=fontSize
+    end
+    if b.nativeKey==token then
+        b.nativeReady=b.auraLayer~=nil
+        return
+    end
+    b.nativeKey=token
+    local container
+    local ok=pcall(function()
+        if C_AddOns then call(C_AddOns.LoadAddOn,"Blizzard_AuraContainer") end
+        container=CreateFrame("AuraContainer",nil,M.frame,"CustomAuraContainerTemplate")
+        container:SetAllPoints(b)
+        container:SetFrameLevel(b:GetFrameLevel()+16)
+        container:EnableMouse(false)
+        container:Hide();container:SetEnabled(false)
+        if container.SetAuraProcessingPolicy and CustomAuraContainerAuraProcessingPolicy then
+            container:SetAuraProcessingPolicy(CustomAuraContainerAuraProcessingPolicy.None)
+        end
+        local formatter=call(K.TeamBuffs.MinuteFormatter)
+        local color=NORMAL_FONT_COLOR or {r=1,g=.82,b=0}
+        container:AddAuraSlot("active","HELPFUL",{
+            candidateFilters={includeSpellIDs=ids},
+            initializeFrame=function(aura)
+                aura:SetAllPoints(container)
+                aura:SetFrameLevel(container:GetFrameLevel()+1)
+                aura:EnableMouse(false)
+                local cover=aura:CreateTexture(nil,"BACKGROUND")
+                cover:SetAllPoints(aura);cover:SetColorTexture(0,0,0,1)
+                local icon=aura:CreateTexture(nil,"ARTWORK")
+                icon:SetAllPoints(aura);icon:SetTexCoord(.075,.925,.075,.925)
+                aura:SetIcon(icon)
+                local time=aura:CreateFontString(nil,"OVERLAY","GameFontNormal")
+                time:SetPoint("BOTTOM",0,2)
+                time:SetFontObject(M.auraFont)
+                time:SetTextColor(color.r,color.g,color.b)
+                if not formatter or not pcall(aura.SetDurationText,aura,time,{textFormatter=formatter}) then
+                    aura:SetDurationText(time)
+                end
+            end,
+        })
+        container:SetAuraSlotEnabled("active",true)
+        container:SetUnit("player")
+    end)
+    if not ok and container then call(container.Hide,container) end
+    b.auraLayer=ok and container or nil
+    b.nativeReady=ok
+end
+local function useNative(b)
+    if not b.nativeReady then return false end
+    if b.nativeActive then return true end
+    b.nativeActive=true
+    local ok=pcall(function()
+        b.auraLayer:SetEnabled(true)
+        b.auraLayer:Show()
+    end)
+    if not ok then stopNative(b);b.nativeReady=false end
+    return ok
+end
+
+-- Both render paths use the same desaturation, glow and duration rules.
+-- Only visual regions are updated here; secure click bindings stay untouched.
+local function paintState(self,b,row,state,preview)
+    b.state=state
+    local yellow=NORMAL_FONT_COLOR or {r=1,g=.82,b=0}
+    b.time:SetTextColor(yellow.r,yellow.g,yellow.b)
+    b.icon:SetTexture(state.variant and state.variant.icon or row.icon or 134400)
+    local absent=state.known and not state.present
+    b.icon:SetDesaturated(absent or false)
+    if absent then K.ButtonGlow:Start(b) else K.ButtonGlow:Stop(b) end
+    if state.eating then
+        if b.binding then b.binding:SetEnabled(false) end
+        b.time:SetText(eatingSeconds(state,GetTime()))
+    else
+        K.TeamBuffs.BindTime(self,b,state)
+    end
+    if preview then b.time:SetText(state.present and (row.imbue and "60M" or "30M") or "")
+    elseif state.hint then b.time:SetText(state.hint)
+    elseif row.missing and not row.slot and not state.present then
+        b.time:SetTextColor(1,.35,.3)
+        b.time:SetText(L["缺"])
+    end
+end
+
 function M:Render(rows,states,preview)
     if combat() then return end
     self:Create();local db=K.db.consumables
@@ -472,14 +579,11 @@ function M:Render(rows,states,preview)
     if self.layoutReady then self:Anchor() end
     self.frame:SetSize(width,height);self.layoutReady=true;self:Anchor()
     local seen={};self.needsTextTimer=false;self.layoutPreview=preview
-    local yellow=NORMAL_FONT_COLOR or {r=1,g=.82,b=0}
     for _,row in ipairs(rows) do
         local b=self:Button(row.key);local state=states[row.key] or {known=false};seen[row.key]=true
-        b.row,b.state=row,state;b:SetSize(size,size);b:ClearAllPoints()
+        b.row=row;b:SetSize(size,size);b:ClearAllPoints()
         local position=positions[row.key]
         b:SetPoint("BOTTOMLEFT",self.frame,"BOTTOMLEFT",position.x,position.y)
-        b.icon:SetTexture(state.variant and state.variant.icon or row.icon or 134400)
-        b.icon:SetDesaturated(state.known and not state.present or false)
         local missing=not preview and not row.slot and row.missing==true and not state.present
         local timePoint=missing and "CENTER" or "BOTTOM"
         if b.timePoint~=timePoint then
@@ -488,28 +592,16 @@ function M:Render(rows,states,preview)
             b.timePoint=timePoint
         end
         b.time:SetFont(GameFontNormal:GetFont(),K.Clamp(db.fontSize,8,40),"THICKOUTLINE")
-        b.time:SetTextColor(yellow.r,yellow.g,yellow.b)
         self:SetEatingGlow(b,state.eating,size)
-        -- Allocate glow frames before the secure item buttons lock in combat.
-        if state.known and not state.present then
-            K.ButtonGlow:Start(b)
+        if db.showInCombat and not preview and not K.Movers.editing then
+            K.ButtonGlow:Prepare(b)
+            prepareNative(b,row,K.Clamp(db.fontSize,8,40))
         else
-            if db.showInCombat and not preview then K.ButtonGlow:Prepare(b) end
-            K.ButtonGlow:Stop(b)
+            stopNative(b)
+            b.nativeReady=nil
         end
         self:Actions(b,row,preview or K.Movers.editing)
-        if state.eating then
-            if b.binding then b.binding:SetEnabled(false) end
-            b.time:SetText(eatingSeconds(state,GetTime()))
-        else
-            K.TeamBuffs.BindTime(self,b,state)
-        end
-        if preview then b.time:SetText(state.present and (row.imbue and "60M" or "30M") or "")
-        elseif state.hint then b.time:SetText(state.hint)
-        elseif missing then
-            b.time:SetTextColor(1,.35,.3)
-            b.time:SetText(L["缺"])
-        end
+        paintState(self,b,row,state,preview)
         b:Show()
     end
     for key,b in pairs(self.buttons) do if not seen[key] then self:Actions(b,{},true);self:StopButton(b);b:Hide() end end
@@ -517,11 +609,13 @@ function M:Render(rows,states,preview)
     if self.hover then self:Tooltip(self.hover) end
 end
 function M:StopButton(b)
+    stopNative(b)
     K.ButtonGlow:Stop(b);self:SetEatingGlow(b,false)
     if b.binding then b.binding:SetEnabled(false) end
 end
 function M:StopGlows()
     for _,b in pairs(self.buttons) do
+        stopNative(b)
         K.ButtonGlow:Stop(b);self:SetEatingGlow(b,false)
     end
 end
@@ -552,6 +646,7 @@ function M:Schedule()
         end
     end
     if due then K:After("consumables-due",math.max(.05,due-now),function()
+        if M.combatVisible and combat() then M:CombatAuras();return end
         if not M.active or combat() then return end
         for _,state in pairs(M.states) do
             if state.present and state.expires and state.expires>0 and state.expires<=GetTime() then M:Refresh();return end
@@ -644,7 +739,12 @@ function M:Watch(mode)
     if mode=="off" then return end
     for _,event in ipairs({"PLAYER_REGEN_ENABLED","PLAYER_DEAD","PLAYER_ALIVE","PLAYER_UNGHOST"}) do e:RegisterEvent(event) end
     if mode=="combat" then
-        if self.combatVisible then e:RegisterUnitEvent("UNIT_AURA","player") end
+        if self.combatVisible then
+            e:RegisterUnitEvent("UNIT_AURA","player")
+            e:RegisterUnitEvent("UNIT_INVENTORY_CHANGED","player")
+            pcall(e.RegisterEvent,e,"WEAPON_ENCHANT_CHANGED")
+            pcall(e.RegisterEvent,e,"ADDON_RESTRICTION_STATE_CHANGED")
+        end
         return
     end
     for _,event in ipairs({"PLAYER_REGEN_DISABLED","PLAYER_ENTERING_WORLD","ZONE_CHANGED_NEW_AREA"}) do e:RegisterEvent(event) end
@@ -659,39 +759,48 @@ function M:Watch(mode)
     end
     e:RegisterUnitEvent("UNIT_INVENTORY_CHANGED","player")
 end
--- Keep the row and secure actions fixed. Only refresh readable visual state.
+-- Restricted aura slots are painted by the client. The underlying gray icon
+-- and glow are visible only when no candidate matches the slot.
 function M:CombatAuras()
-    if not self.combatVisible or not InCombatLockdown() then return end
+    if not self.combatVisible or not combat() then return end
+    self.needsTextTimer=false
+    local bySlot={}
     for _,row in ipairs(self.list or {}) do
         local b=self.buttons[row.key]
-        if b and b.row==row and not row.slot then
-            local state=self:DrugState(row)
-            b.state=state
-            if not state.known then
-                -- Keep the secure action and icon. Unknown is not a missing buff.
-                b.icon:SetDesaturated(false)
-                K.ButtonGlow:Stop(b)
+        if b and b.row==row then
+            local state=row.slot and self:WeaponState(row,bySlot) or self:DrugState(row)
+            if not state.known and useNative(b) then
+                b.state=state
+                self.states[row.key]=state
                 if b.binding then b.binding:SetEnabled(false) end
+                b.time:SetTextColor(1,.35,.3)
                 b.time:SetText(row.missing and L["缺"] or "")
+                b.icon:SetTexture(row.icon or 134400)
+                b.icon:SetDesaturated(true)
+                K.ButtonGlow:Start(b)
             else
-                b.icon:SetDesaturated(not state.present)
-                if state.present then K.ButtonGlow:Stop(b) else K.ButtonGlow:Start(b) end
-                if not state.eating then
-                    K.TeamBuffs.BindTime(self,b,state)
-                    if state.hint then b.time:SetText(state.hint)
-                    elseif row.missing and not state.present then b.time:SetText(L["缺"]) end
+                stopNative(b)
+                local last=b.state
+                if not state.known and last and last.known and last.present and not last.eating
+                    and last.expires and (last.expires==0 or last.expires>GetTime()) then
+                    state=last
                 end
+                self.states[row.key]=state
+                paintState(self,b,row,state)
             end
         end
     end
+    self:Schedule()
 end
 function M:Event(event,unit,_,spellID)
     if event=="PLAYER_REGEN_DISABLED" then
         self.foodClick,self.foodCast=nil,nil
         self:CombatPause();return
     end
-    if event=="UNIT_AURA" and self.eventMode=="combat" then
-        if text(unit)=="player" and self.combatVisible and not self.queued then
+    if self.eventMode=="combat" and (event=="UNIT_AURA" or event=="UNIT_INVENTORY_CHANGED"
+        or event=="WEAPON_ENCHANT_CHANGED" or event=="ADDON_RESTRICTION_STATE_CHANGED") then
+        if (event=="UNIT_AURA" or event=="UNIT_INVENTORY_CHANGED") and text(unit)~="player" then return end
+        if self.combatVisible and not self.queued then
             self.queued=true
             K:After("consumables-refresh",.15,function() M.queued=nil;M:CombatAuras() end)
         end

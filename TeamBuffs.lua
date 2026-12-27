@@ -693,6 +693,8 @@ local function minuteFormatter()
     return B.minuteFormatter
 end
 
+B.MinuteFormatter=minuteFormatter
+
 function B:PrepareNative()
     if self.nativeUnavailable then return false end
     if self.nativeContainer then return true end
