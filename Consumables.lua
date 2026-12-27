@@ -34,7 +34,7 @@ function M:TalentProfile()
             local _,token=call(UnitClass,"player")
             class=text(token)
         end
-        self.talentProfile={class=class,tree=profile.tree,autoMode=profile.autoMode,bear=R:IsBear(class,profile.tree)}
+        self.talentProfile={class=class,tree=profile.tree,autoMode=profile.autoMode,bear=K.TalentIdentity:ForProfile(profile)=="DRUID:bear"}
     end
     return self.talentProfile
 end

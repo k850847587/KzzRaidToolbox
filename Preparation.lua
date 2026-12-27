@@ -17,8 +17,9 @@ function M:Context()
         local p=K.CharacterStats:GetProfile()
         self.profile={class=K.Plain(p.class) and p.class or nil,className=K.Text(p.className,L["未知职业"]),
             tree=number(p.tree),mode=K.Plain(p.mode) and p.mode or nil,autoMode=K.Plain(p.autoMode) and p.autoMode or nil}
-        local C=K.ConsumableRules
-        self.profile.bear=C and C:IsBear(self.profile.class,self.profile.tree) or false
+        local specKey,specName=K.TalentIdentity:ForProfile(p)
+        self.profile.bear=specKey=="DRUID:bear"
+        self.profile.specName=specName
         self.profileDirty=false
         self.drugDefs=nil
         self.needsReagents=K.Reagents:NeedsReagents()
@@ -28,7 +29,7 @@ function M:Context()
 end
 function M:TalentName(profile)
     if not profile then return end
-    if profile.class=="DRUID" and profile.tree==2 then return profile.bear and L["熊德"] or L["猫德"] end
+    if profile.specName then return profile.specName end
     local trees=K.PreparationRules.treeNames[profile.class]
     return trees and trees[profile.tree]
 end

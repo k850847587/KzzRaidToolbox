@@ -4,16 +4,16 @@ K.ReleaseNotes=M
 
 -- Keep the two delivery logs identical to these in-game entries.
 M.notes={
-    zhCN=[=[KZZ 打本工具箱 1.12.81
+    zhCN=[=[KZZ 打本工具箱 1.12.82
 2026-12-27
 
-• 图腾监控调整。队伍或团队中有萨满时，法系和治疗天赋只监控法力之泉。
-• 只有物理天赋在队伍或团队中有 2 名及以上萨满时才监控风之优雅。]=],
-    enUS=[=[KZZ Raid Toolbox 1.12.81
+• 天赋识别与 KZZ Ellesmere 增强同步。打本清单按天赋显示猫德、熊德、奶德或鸟德。
+• 清单和磨刀石与药剂使用同一套猫德、熊德判断规则，变形时沿用当前天赋。]=],
+    enUS=[=[KZZ Raid Toolbox 1.12.82
 December 27, 2026
 
-• Caster and healer builds now track only Mana Spring when the party or raid has at least one shaman.
-• Grace of Air is tracked only for physical builds with two or more shamans on the roster.]=],
+• Talent detection is aligned with KZZ Ellesmere Enhancements. The preparation list distinguishes Cat, Bear, Restoration and Balance druid builds.
+• The preparation list and consumable recommendations use the same bear and cat talent checks. Shapeshifting keeps the selected build.]=],
 }
 
 local function newer(current,previous)

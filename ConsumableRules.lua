@@ -231,23 +231,8 @@ R.buffItems={
 -- All flask auras are tracked across classes, specs and zones.
 R.flaskIDs={13510,13511,13512,13513,13506,274273,274274,274275,274276}
 
-R.primalBite={nodeID=104956,spellID=407995}
-R.shiftingPower={nodeID=113563,spellID=1322605}
-local function talentPurchased(config,talent)
-    local node=config and call(C_Traits and C_Traits.GetNodeInfo,config,talent.nodeID)
-    local ranks=K.Plain(node) and type(node)=="table" and node.ranksPurchased
-    if K.Plain(ranks) and type(ranks)=="number" and ranks==ranks and ranks>=0 and ranks<math.huge then
-        return ranks>0
-    end
-    local known=C_SpellBook and C_SpellBook.IsSpellKnown or IsPlayerSpell or IsSpellKnown
-    local value=call(known,talent.spellID)
-    return K.Plain(value) and value==true
-end
 function R:IsBear(class,tree)
-    if class~="DRUID" or tree~=2 then return false end
-    local config=call(C_ClassTalents and C_ClassTalents.GetActiveConfigID)
-    if not K.Plain(config) or type(config)~="number" or config~=config or config<0 or config==math.huge then config=nil end
-    return talentPurchased(config,self.primalBite) and not talentPurchased(config,self.shiftingPower)
+    return K.TalentIdentity:Identify(class,tree)=="DRUID:bear"
 end
 
 local naturalZones={

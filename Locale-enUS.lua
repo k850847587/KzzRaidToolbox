@@ -641,6 +641,8 @@ L["点击游戏界面上的「材料清单」标题也可以展开或收起。"]
 L["烈焰吐息"] = "Flame Breath"
 L["烤鱿鱼"] = "Grilled Squid"
 L["熊德"] = "Feral (Bear)"
+L["鸟德"] = "Balance"
+L["奶德"] = "Restoration"
 L["熊肉普切塔"] = "Bear Bruschetta"
 L["爆发监控"] = "Burst Monitor"
 L["爆发药"] = "Burst potion"
