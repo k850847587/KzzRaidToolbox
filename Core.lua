@@ -1,7 +1,7 @@
 local addonName,K=...
 local L = K.L
 _G.KzzRaidToolbox=K
-K.name,K.version=addonName,"1.12.90"
+K.name,K.version=addonName,"1.12.91"
 K.teamBuffMaxPerLine=10
 K.theme={accent={233/255,99/255,115/255,1},hex="e96373"}
 K.icon="Interface\\AddOns\\KzzRaidToolbox\\Media\\KzzIcon.tga"
@@ -22,7 +22,7 @@ K.defaults={schema=1,minimap={shown=true,angle=245},window={},editor={texture="S
     targetDebuffMitigation={enabled=true,locked=true,growth="RIGHT",point="LEFT",relative="CENTER",x=-420,y=20},
     totems={enabled=true,missingOnly=false,locked=true,size=31,spacing=4,growth="RIGHT",
         point="CENTER",relative="CENTER",x=0,y=-160},
-    preparation={auctionListNames={},enabled=true,collapsed=false,locked=true,fontSize=14,columns=2,columnGap=24,showMaterials=true,
+    preparation={auctionPanel=true,auctionMissing=true,auctionListNames={},enabled=true,collapsed=false,locked=true,fontSize=14,columns=2,columnGap=24,showMaterials=true,
         showCustom=true,showBackground=true,backgroundOpacity=18,countGap=8,custom={},
         materials={},general={},potions={},point="TOPLEFT",relative="CENTER",x=-440,y=220},
     combatTimer={enabled=true,locked=true,onlyInCombat=true,holdSeconds=5,bossPriority=true,

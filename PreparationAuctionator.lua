@@ -1,6 +1,7 @@
 local addonName,K=...
 local L = K.L
 local A={promptHandles={},bought={}}
+K.PreparationAuctionator=A
 local createDialog="KZZ_RAID_AUCTIONATOR_CREATE"
 local updateDialog="KZZ_RAID_AUCTIONATOR_UPDATE"
 local reviewJob="preparation-auctionator"
@@ -55,10 +56,17 @@ local function readItem(id,isBound)
         local info={getInfo(id)}
         if K.Plain(info[1]) and type(info[1])=="string" and info[1]~=""
             and K.Plain(info[14]) and type(info[14])=="number" then
-            return info[1],isBound(info)
+            if isBound then return info[1],isBound(info) end
+            local bindType=info[14]
+            return info[1],bindType~=0 and bindType~=2 and bindType~=3
         end
     end)
     if ok and K.Plain(bound) then return name,bound==true end
+end
+
+function A:AuctionItem(id)
+    local _,_,isBound=integration()
+    return readItem(id,isBound)
 end
 
 local function requestable(id)
@@ -101,7 +109,7 @@ function A:Unclaimed(id,stock)
     local receipt=self.bought[id]
     if not receipt then return 0 end
     if stock then
-        if receipt.stock and stock>receipt.stock then
+        if self.collecting and receipt.stock and stock>receipt.stock then
             receipt.amount=math.max(0,receipt.amount-(stock-receipt.stock))
         end
         receipt.stock=stock
@@ -119,7 +127,7 @@ function A:Remaining(entry,counts)
     else
         bought=self:Unclaimed(entry.id,stock)
     end
-    return math.max(0,entry.amount-math.floor(stock)-bought)
+    return math.max(0,entry.amount-math.floor(stock)-bought),math.floor(stock),bought
 end
 
 function A:Terms(isBound)
@@ -192,7 +200,8 @@ function A:HidePrompt()
     StaticPopup_Hide(updateDialog)
 end
 
-function A:StockChanged()
+function A:StockChanged(id)
+    K:Signal("PREPARATION_STOCK",id)
     self.stockDirty=true
     self:Queue()
 end
@@ -219,7 +228,7 @@ end
 
 function A:RecordPurchase(id,quantity)
     id,quantity=K.Number(id,0),K.Number(quantity,0)
-    if id<=0 or quantity<=0 or not self:Eligible() or not integration() then return end
+    if id<=0 or quantity<=0 or not self:Eligible() then return end
     local counts={}
     for _,entry in ipairs(K.Preparation:Entries(false,true)) do
         local matches=entry.id==id
@@ -228,13 +237,13 @@ function A:RecordPurchase(id,quantity)
                 if variant==id then matches=true;break end
             end
         end
-        if matches and (self:Remaining(entry,counts) or 0)>0 then
+        if matches then
             -- Auction purchases count until their mail is collected into the bags.
             local stock=K.Preparation:StockCount({id=id},counts)
             local amount=self:Unclaimed(id,stock)+quantity
             local previous=self.bought[id]
-            self.bought[id]={amount=amount,stock=stock or previous and previous.stock}
-            self:StockChanged()
+            self.bought[id]={amount=amount,stock=stock or previous and previous.stock,at=GetServerTime()}
+            self:StockChanged(id)
             return
         end
     end
@@ -332,6 +341,36 @@ local function popup(text,button)
 end
 
 K:RegisterModule("PreparationAuctionator",function()
+    if type(KzzRaidToolboxPendingPurchases)~="table" then KzzRaidToolboxPendingPurchases={} end
+    A.bought=KzzRaidToolboxPendingPurchases
+    local cutoff=GetServerTime()-30*86400
+    for id,receipt in pairs(A.bought) do
+        if type(receipt)~="table" or K.Number(receipt.at,0)<cutoff or K.Number(receipt.amount,0)<=0 then
+            A.bought[id]=nil
+        end
+    end
+    local function updateBags()
+        if not K:CanConfigure() then return end
+        local counts={}
+        for id in pairs(A.bought) do
+            A:Unclaimed(id,K.Preparation:StockCount({id=id},counts))
+        end
+    end
+    -- Only a bag gain at the mailbox consumes a purchase receipt. Other
+    -- sources (trade, crafting, vendors) merely update the baseline.
+    K:On("MAIL_SHOW",A,function()
+        K:CancelAfter("preparation-mail-close")
+        updateBags();A.collecting=true
+    end)
+    K:On("MAIL_CLOSED",A,function()
+        K:After("preparation-mail-close",.5,function() updateBags();A.collecting=nil end)
+    end)
+    K:On("COMMODITY_PURCHASED",A,function(_,id,quantity) A:RecordPurchase(id,quantity) end)
+    K:On("ITEM_PURCHASED",A,function(_,id) A:RecordPurchase(id,1) end)
+    K:On("BAG_UPDATE_DELAYED",A,function()
+        updateBags()
+        if A.open then A:StockChanged() end
+    end)
     if type(StaticPopupDialogs)~="table" or not StaticPopup_Show or not StaticPopup_Hide then return end
     StaticPopupDialogs[createDialog]=popup(L["Auctionator 还没有「%s」。\n按当前缺口新增 %s 项备货？"],L["新增"])
     StaticPopupDialogs[updateDialog]=popup(L["Auctionator 的「%s」备货缺口有变化。\n更新为当前的 %s 项？"],L["更新"])
@@ -355,16 +394,5 @@ K:RegisterModule("PreparationAuctionator",function()
     K:On("GET_ITEM_INFO_RECEIVED",A,itemLoaded)
     K:On("ITEM_DATA_LOAD_RESULT",A,itemLoaded)
     K:On("ADDON_LOADED",A,function(_,name) if name=="Auctionator" then A:Queue() end end)
-    K:On("COMMODITY_PURCHASED",A,function(_,id,quantity) A:RecordPurchase(id,quantity) end)
-    K:On("ITEM_PURCHASED",A,function(_,id) A:RecordPurchase(id,1) end)
-    K:On("BAG_UPDATE_DELAYED",A,function()
-        if K:CanConfigure() then
-            local counts={}
-            for id in pairs(A.bought) do
-                A:Unclaimed(id,K.Preparation:StockCount({id=id},counts))
-            end
-        end
-        if A.open then A:StockChanged() end
-    end)
     K:On("PLAYER_REGEN_ENABLED",A,function() A:Queue() end)
 end)

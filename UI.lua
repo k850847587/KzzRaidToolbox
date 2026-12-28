@@ -1090,6 +1090,9 @@ local function preparationModule(parent)
 end
 function U:BuildPreparation(parent)
     local M=preparationModule(parent);if not M then return end
+    self:Check(parent,L["在拍卖行旁显示采购清单"],function() return K.db.preparation.auctionPanel end,
+        function(v) K.db.preparation.auctionPanel=v;K.PreparationShop:Refresh() end,
+        L["点击物品搜索并按缺口填写数量，确认价格后自行购买。"])
     self:Check(parent,L["展开材料清单"],function() return not K.db.preparation.collapsed end,
         function(v) K.db.preparation.collapsed=not v;M:Refresh() end,
         L["点击游戏界面上的「材料清单」标题也可以展开或收起。"])

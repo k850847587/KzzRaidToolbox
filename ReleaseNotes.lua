@@ -4,16 +4,20 @@ K.ReleaseNotes=M
 
 -- Keep the two delivery logs identical to these in-game entries.
 M.notes={
-    zhCN=[=[KZZ 打本工具箱 1.12.90
-2026-12-28
+    zhCN=[=[KZZ 打本工具箱 1.12.91
+2026-12-29
 
-• 图腾增益中，战士自己隐藏战斗怒吼，猎人自己隐藏强击光环。队里有同职业队友时也适用。
-• 萨满继续按天赋监控图腾。增强监控大地之力、风怒和法力之泉，队伍或团队有两名及以上萨满时再加风之优雅。元素和恢复只监控法力之泉。]=],
-    enUS=[=[KZZ Raid Toolbox 1.12.90
-December 28, 2026
+• 拍卖行旁新增「KZZ 采购清单」，按当前职业和天赋读取已勾选的药剂、食物、武器涂抹和自定义物品，可切换「只看缺货」。
+• 点击物品直接搜索。按数量出售的商品会自动填入缺口，在售不足时按在售数量填写，核对价格后手动购买。
+• 成交后在物品名下显示「已买」和待取信数量。分批购买会累加，取信入包后扣减，按角色保存。已买够但还没取信的项目仍可见。
+• 在「副本材料药剂清单 → 显示设置」可关闭采购清单。]=],
+    enUS=[=[KZZ Raid Toolbox 1.12.91
+December 29, 2026
 
-• Totem Buffs hides Battle Shout for warriors and Trueshot Aura for hunters, even with another player of the same class in the group.
-• Shaman totems still follow your spec. Enhancement tracks Strength of Earth, Windfury and Mana Spring, adding Grace of Air with two or more shamans in the party or raid. Elemental and Restoration track Mana Spring only.]=],
+• Added a shopping list beside the Auction House. It follows your current class and spec, including selected consumables, food, weapon coatings and custom items. Switch on Missing only to focus on restocking.
+• Click an item to search. For commodities, the native quantity field uses the shortfall capped at available stock. Review the price and confirm the purchase yourself.
+• The list shows how many units you bought and still need to collect. Purchases accumulate per character and decrease as you collect your mail. Items awaiting collection stay visible even when fully covered.
+• Toggle the panel under Raid Supplies > Display Settings.]=],
 }
 
 local function newer(current,previous)

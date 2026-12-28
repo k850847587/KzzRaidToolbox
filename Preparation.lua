@@ -133,7 +133,7 @@ function M:Entries(preview,auctionTargets)
         local amount=math.floor(K.Clamp(setting.amount,0,99999))
         if not setting.enabled or amount<=0 then return false end
         if auctionTargets then
-            entries[#entries+1]={id=def.id,ids=def.ids,amount=amount}
+            entries[#entries+1]={id=def.id,ids=def.ids,amount=amount,kind=def.kind,name=def.name}
             return true
         end
         local item=self:Item(def);self.tracked[def.id]=true
