@@ -9,9 +9,9 @@ T.definitions={
     {key="earth",name=L["大地之力图腾"],shortName=L.TOTEM_SHORT_EARTH,icon="Spell_Nature_EarthBindTotem",ids={8076,8162,8163,10441,25362}},
     {key="agility",name=L["风之优雅图腾"],shortName=L.TOTEM_SHORT_GRACE,icon="Spell_Nature_InvisibilityTotem",ids={8836,10626,25360}},
     {key="windfury",name=L["风怒图腾"],shortName=L.TOTEM_SHORT_WINDFURY,icon="Spell_Nature_Windfury",ids={8515,10609,10612}},
+    {key="mana",name=L["法力之泉图腾"],shortName=L.TOTEM_SHORT_MANA,icon="Spell_Nature_ManaRegenTotem",ids={5677,10491,10493,10494}},
     {key="shout",name=L["战斗怒吼"],shortName=L.TOTEM_SHORT_SHOUT,icon="Ability_Warrior_BattleShout",ids={6673,5242,6192,11549,11550,11551,25289}},
     {key="trueshot",name=L["强击光环"],shortName=L.TOTEM_SHORT_TRUESHOT,icon="Ability_TrueShot",ids={19506,20905,20906}},
-    {key="mana",name=L["法力之泉图腾"],shortName=L.TOTEM_SHORT_MANA,icon="Spell_Nature_ManaRegenTotem",ids={5677,10491,10493,10494}},
 }
 local coordinates={TOPLEFT={0,1},TOP={.5,1},TOPRIGHT={1,1},LEFT={0,.5},CENTER={.5,.5},RIGHT={1,.5},
     BOTTOMLEFT={0,0},BOTTOM={.5,0},BOTTOMRIGHT={1,0}}
