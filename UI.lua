@@ -928,7 +928,7 @@ function U:BuildTotems(parent)
     self:Check(parent,L["仅缺失时显示"],function() return db.missingOnly end,
         function(v) db.missingOnly=v;apply();self:Refresh() end,
         L["只显示缺少的增益，获得增益后剩余图标自动收拢。"])
-    self:Paragraph(parent,L["副本战斗中，队伍或团队有战士时监控战斗怒吼，有猎人时监控强击光环。按全团或小队名单统计萨满，离线或死亡仍计入。法系和治疗只看法力之泉，物理天赋加大地之力和风怒，2 名萨满起再加风之优雅。战士和盗贼跳过法力之泉。"])
+    self:Paragraph(parent,L["副本战斗中，队伍或团队有战士时监控战斗怒吼，有猎人时监控强击光环。战士自己隐藏战斗怒吼，猎人自己隐藏强击光环。按全团或小队名单统计萨满，离线或死亡仍计入。法系和治疗只看法力之泉，物理天赋加大地之力和风怒，2 名萨满起再加风之优雅。战士和盗贼跳过法力之泉。"])
     local preview=button(parent,L["预览图标（10秒）"],220,function() K.Totems:Preview() end)
     preview:SetPoint("TOPLEFT",12,-parent.cursor);parent.cursor=parent.cursor+46
     self:Range(parent,L["图标大小"],function() return K.db.totems.size end,

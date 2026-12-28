@@ -44,6 +44,11 @@ local function physicalTotems()
 end
 function T:Selection(single,shamans,warrior,hunter)
     local list={}
+    local _,class=call(UnitClass,"player")
+    if K.Plain(class) then
+        if class=="WARRIOR" then warrior=false end
+        if class=="HUNTER" then hunter=false end
+    end
     local mana=self:UsesMana()
     local physical=physicalTotems()
     for _,def in ipairs(self.definitions) do
