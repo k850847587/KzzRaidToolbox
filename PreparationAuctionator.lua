@@ -51,44 +51,40 @@ function A:Remaining(entry,counts)
     return math.max(0,entry.amount-math.floor(stock)-bought),math.floor(stock),bought
 end
 
--- On Forever the win may be announced only as a system message. Pair
--- notifications across channels, never collapse two purchases on one channel.
+-- One transaction may produce a success, an item event and a system
+-- message, sometimes split across stacks. Count the largest reported total.
 local recent={}
 local function unmatched(id,amount,source)
     local now=GetTime()
-    local previous=recent[id]
-    if previous and previous.source~=source and now-previous.time<=4 then
-        local paired=math.min(amount,previous.amount)
-        previous.amount=previous.amount-paired
-        amount=amount-paired
-        if previous.amount==0 then recent[id]=nil end
-        if amount==0 then return 0 end
+    local batch=recent[id]
+    if not batch or now-batch.time>5 then
+        batch={total=0,time=now}
+        recent[id]=batch
     end
-    if previous and previous.source==source and now-previous.time<=4 then
-        previous.amount=previous.amount+amount
-        previous.time=now
-    else
-        recent[id]={source=source,amount=amount,time=now}
-    end
-    return amount
+    batch[source]=(batch[source] or 0)+amount
+    batch.time=now
+    local added=math.max(0,batch[source]-batch.total)
+    batch.total=batch.total+added
+    return added
 end
 
 local function matches(entry,id,name)
     if id then
         if entry.id==id then return id end
         for _,variant in ipairs(entry.ids or {}) do if variant==id then return id end end
-    elseif entry.name==name or K.Preparation:Item(entry).name==name then
+    end
+    if name and (entry.name==name or K.Preparation:Item(entry).name==name) then
         return entry.id
     end
 end
 
-function A:RecordPurchase(id,quantity,name)
+function A:RecordPurchase(id,quantity,name,source)
     id,quantity=K.Number(id,0),K.Number(quantity,0)
     if (id<=0 and not name) or quantity<=0 or not self:Eligible() then return end
     for _,entry in ipairs(K.Preparation:Entries(false,true)) do
         local item=matches(entry,id>0 and id or nil,name)
         if item then
-            local added=unmatched(item,quantity,name and "chat" or "event")
+            local added=unmatched(item,quantity,source or (name and "chat" or "event"))
             if added==0 then return end
             local stock=K.Preparation:StockCount({id=item},{})
             local amount=self:Unclaimed(item,stock)+added
@@ -100,6 +96,56 @@ function A:RecordPurchase(id,quantity,name)
     end
 end
 
+-- Confirm captures the actual item and final quantity, including edits made
+-- on the buy page. Never use the shopping target or a price quote as a sale.
+local commodity,bid
+local function remember(item,quantity)
+    item,quantity=K.Number(item,0),K.Number(quantity,0)
+    if item>0 and quantity>0 then
+        return {id=item,quantity=quantity,time=GetTime()}
+    end
+end
+
+local function completed(order)
+    if order and GetTime()-order.time<30 then
+        A:RecordPurchase(order.id,order.quantity,nil,"confirmed")
+    end
+end
+
+local function trackConfirmations()
+    local api=C_AuctionHouse
+    if not api or not hooksecurefunc then return end
+    if type(api.ConfirmCommoditiesPurchase)=="function" then
+        hooksecurefunc(api,"ConfirmCommoditiesPurchase",function(itemID,quantity)
+            commodity=remember(itemID,quantity)
+        end)
+        K:On("COMMODITY_PURCHASE_SUCCEEDED",A,function()
+            local order=commodity
+            commodity=nil
+            completed(order)
+        end)
+        K:On("COMMODITY_PURCHASE_FAILED",A,function() commodity=nil end)
+    end
+    if type(api.PlaceBid)=="function" and type(api.GetAuctionInfoByID)=="function" then
+        hooksecurefunc(api,"PlaceBid",function(auctionID)
+            bid=nil
+            auctionID=K.Number(auctionID,0)
+            if auctionID<=0 then return end
+            local ok,info=pcall(api.GetAuctionInfoByID,auctionID)
+            if not ok or not K.Plain(info) or not info or not K.Plain(info.itemKey) or not info.itemKey then return end
+            bid=remember(info.itemKey.itemID,info.quantity or 1)
+            if bid then bid.auctionID=auctionID end
+        end)
+        K:On("AUCTION_HOUSE_PURCHASE_COMPLETED",A,function(_,auctionID)
+            if not bid or bid.auctionID~=K.Number(auctionID,0) then return end
+            local order=bid
+            bid=nil
+            completed(order)
+        end)
+    end
+    K:On("AUCTION_HOUSE_SHOW",A,function() commodity,bid=nil,nil end)
+end
+
 local function auctionWon(_,message)
     if not K.Plain(message) or type(message)~="string" then return end
     if not (message:find("赢得了",1,true) or message:find("贏得了",1,true)
@@ -107,9 +153,11 @@ local function auctionWon(_,message)
     local id=message:match("|Hitem:(%d+)")
     local text=message:gsub("|c%x%x%x%x%x%x%x%x",""):gsub("|r",""):gsub("|H.-|h(.-)|h","%1")
     text=text:gsub("（","("):gsub("）",")"):gsub("。",""):gsub("%.$","")
+    text=text:match("^%s*(.-)%s*$")
     local count=text:match("%s*%((%d+)%)%s*$")
     if count then text=text:gsub("%s*%(%d+%)%s*$","") end
     local name=text:match("^你赢得了对(.-)的竞标$") or text:match("^你贏得了對(.-)的競標$")
+        or text:match("^你赢得了对(.-)的拍卖$") or text:match("^你贏得了對(.-)的拍賣$")
         or text:match("^You won an auction for (.-)$")
     if not name then return end
     name=name:match("^%s*(.-)%s*$")
@@ -177,9 +225,10 @@ K:RegisterModule("PreparationAuctionator",function()
         K:CancelAfter("preparation-inbox")
         K:After("preparation-mail-close",.5,function() updateBags();A.collecting=nil end)
     end)
+    trackConfirmations()
     K:On("CHAT_MSG_SYSTEM",A,auctionWon)
     K:On("COMMODITY_PURCHASED",A,function(_,id,quantity) A:RecordPurchase(id,quantity) end)
-    K:On("ITEM_PURCHASED",A,function(_,id) A:RecordPurchase(id,1) end)
+    K:On("ITEM_PURCHASED",A,function(_,id,quantity) A:RecordPurchase(id,K.Number(quantity,1)) end)
     K:On("BAG_UPDATE_DELAYED",A,function()
         updateBags()
         if K.PreparationShop.open then K:Signal("PREPARATION_STOCK") end

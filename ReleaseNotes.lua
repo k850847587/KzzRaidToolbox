@@ -4,18 +4,16 @@ K.ReleaseNotes=M
 
 -- Keep the two delivery logs identical to these in-game entries.
 M.notes={
-    zhCN=[=[KZZ 打本工具箱 1.12.92
+    zhCN=[=[KZZ 打本工具箱 1.12.93
 2026-12-29
 
-• 修复部分拍卖成交漏记的问题。新增系统竞标成功消息识别，与成交事件去重。打开邮箱时可根据买家交易凭证补记遗漏的物品。
-• 采购清单的数量统一靠右显示，移除单独的缺口数字和「已买」文字。背包有 10 件、目标 20 件时显示 10/20，另有 5 件待取时显示 10(+5)/20。
-• 打开拍卖行时取消 Auctionator 购物清单的新增和更新提示，保留点击搜索与数量填写。]=],
-    enUS=[=[KZZ Raid Toolbox 1.12.92
+• 修复拍卖行购买药剂、食物后，采购清单仍显示原数量的问题。按最终确认的数量记录，交易成功后立即刷新清单和鼠标提示。
+• 同一笔成交的系统消息和拍卖行通知合并计数。分批购买按实际成交数量累计，取消和失败的订单不计入待取。]=],
+    enUS=[=[KZZ Raid Toolbox 1.12.93
 December 29, 2026
 
-• Fixed missing purchases by recognizing auction win messages and matching them against purchase events. Opening the mailbox can recover purchases from buyer invoices.
-• Shopping list rows now end with a single counter. With 10 in your bags and a target of 20, the counter reads 10/20. With 5 more awaiting collection, it reads 10(+5)/20.
-• Removed the prompts to create or update Auctionator shopping lists when opening the Auction House. Click-to-search and quantity filling remain available.]=],
+• Fixed shopping list counts staying unchanged after Auction House purchases. The list and tooltip now refresh on a successful purchase using the final quantity you confirmed.
+• Matched auction notifications and system messages for the same sale to avoid double counting. Separate purchases add up, while canceled and failed orders do not count toward pending mail.]=],
 }
 
 local function newer(current,previous)

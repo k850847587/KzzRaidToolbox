@@ -191,6 +191,16 @@ function Shop:Create(parent)
     status()
 end
 
+local function showStock(b)
+    local item=b.item
+    GameTooltip:SetOwner(b,"ANCHOR_RIGHT")
+    GameTooltip:AddLine(item.text,unpack(accent,1,3))
+    if item.need then
+        GameTooltip:AddLine(L["背包 %d  ·  待领取 %d  ·  目标 %d"]:format(item.bag,item.mail,item.amount),1,1,1)
+    end
+    GameTooltip:Show()
+end
+
 function Shop:Row(index)
     if self.rows[index] then return self.rows[index] end
     local w=K.UI.widgets
@@ -203,15 +213,7 @@ function Shop:Row(index)
     row.label:ClearAllPoints();row.label:SetPoint("LEFT",41,0);row.label:SetPoint("RIGHT",row.count,"LEFT",-6,0)
     row.label:SetJustifyH("LEFT");row.label:SetWordWrap(false)
     row.heading=label(self.child,13,1,0,WIDTH-44,accent)
-    row:HookScript("OnEnter",function(b)
-        local item=b.item
-        GameTooltip:SetOwner(b,"ANCHOR_RIGHT")
-        GameTooltip:AddLine(item.text,unpack(accent,1,3))
-        if item.need then
-            GameTooltip:AddLine(L["背包 %d  ·  待领取 %d  ·  目标 %d"]:format(item.bag,item.mail,item.amount),1,1,1)
-        end
-        GameTooltip:Show()
-    end)
+    row:HookScript("OnEnter",showStock)
     row:HookScript("OnLeave",function() GameTooltip:Hide() end)
     self.rows[index]=row
     return row
@@ -263,6 +265,7 @@ function Shop:Refresh(items)
             if item.need==0 then row.count:SetTextColor(.4,.86,.63)
             else row.count:SetTextColor(unpack(accent)) end
             row.selected=self.selected==item.id;K.UI.widgets.paint(row);row:Show()
+            if GameTooltip and GameTooltip:IsOwned(row) then showStock(row) end
         end
     end
     for i=n+1,#self.rows do self.rows[i].heading:Hide();self.rows[i]:Hide() end
@@ -304,7 +307,7 @@ K:RegisterModule("PreparationShop",function()
     K:On("COMMODITY_SEARCH_RESULTS_UPDATED",Shop,results)
     K:Subscribe("PREPARATION_STOCK",Shop,function(id)
         if id and (Shop.waiting==id or Shop.pending and Shop.pending.id==id) then cancelSearch();status() end
-        Shop:Queue()
+        if id and Shop.open then Shop:Refresh() else Shop:Queue() end
     end)
     K:Subscribe("PREPARATION",Shop,function() Shop:Queue() end)
     K:Subscribe("SETTINGS",Shop,function() Shop:Queue() end)
