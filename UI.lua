@@ -328,8 +328,6 @@ end
 local directions={{key="RIGHT",name=L["向右"]},{key="LEFT",name=L["向左"]},{key="UP",name=L["向上"]},{key="DOWN",name=L["向下"]}}
 function U:BuildTeamBuffs(parent)
     local function apply() K.TeamBuffs:Apply() end
-    self:Check(parent,L["启用团队 Buff 监控"],function() return K.db.teamBuffs.enabled end,
-        function(v) K.db.teamBuffs.enabled=v;apply() end)
     self:Check(parent,L["战斗中显示"],function() return K.db.teamBuffs.showInCombat end,
         function(v) K.db.teamBuffs.showInCombat=v;apply() end)
     self:Paragraph(parent,L["在地下城、团队副本或战场组队时监控自身 Buff。战斗中可手动点击请求，自动请求只在脱战后发送。客户端限制发言时，请在输入框按回车发送。"])
@@ -370,8 +368,6 @@ function U:BuildPersonalBuffClasses(parent)
 end
 function U:BuildPersonalBuffs(parent)
     local module,db=K.PersonalBuffs,K.db.personalBuffs
-    self:Check(parent,L["启用个人 Buff 监控"],function() return db.enabled end,
-        function(value) db.enabled=value;module:Apply() end)
     self:Check(parent,L["战斗中显示"],function() return db.showInCombat end,
         function(v) db.showInCombat=v;module:Apply() end)
     self:Section(parent,L["显示设置"])
@@ -445,8 +441,6 @@ local function sceneOptions(parent,db,apply)
 end
 function U:BuildTrinkets(parent)
     local function apply() K.Trinkets:Apply() end
-    self:Check(parent,L["启用饰品监控"],function() return K.db.trinkets.enabled end,
-        function(v) K.db.trinkets.enabled=v;apply() end)
     self:Paragraph(parent,L["战斗中可用的主动饰品显示就绪发光。效果生效时图标发光，中央显示效果剩余时间。效果结束后，仍在冷却的图标褪色并显示冷却余时。下方的场景设置同时控制饰品和装备监控。"])
     local preview=button(parent,L["预览发光与冷却（8秒）"],250,function() K.Trinkets:Preview() end)
     preview:SetPoint("TOPLEFT",12,-parent.cursor);parent.cursor=parent.cursor+46
@@ -686,7 +680,6 @@ end
 function U:BuildConsumables(parent)
     local M=consumableModule(parent);if not M then return end
     local db=K.db.consumables
-    self:Check(parent,L["启用磨刀石与药剂监控"],function() return db.enabled end,function(v) db.enabled=v;M:Apply() end)
     self:Check(parent,L["战斗中显示"],function() return db.showInCombat end,
         function(v) db.showInCombat=v;M:Apply() end)
     self:Check(parent,L["显示武器涂抹"],function() return db.weapons end,function(v) db.weapons=v;M:Apply() end)
@@ -907,8 +900,6 @@ function U:BuildTotems(parent)
     local db=K.db.totems
     local totems=K.Totems
     local function apply() totems:Apply() end
-    self:Check(parent,L["启用图腾监控"],function() return db.enabled end,
-        function(v) db.enabled=v;apply() end)
     self:Check(parent,L["仅缺失时显示"],function() return db.missingOnly end,
         function(v) db.missingOnly=v;apply();self:Refresh() end,
         L["只显示缺少的图腾，获得增益后剩余图标自动收拢。"])
@@ -979,7 +970,6 @@ function U:BuildBurstMonitor(parent)
     end
     local db=K.db.burstMonitor
     local function layout() M:RefreshLayout() end
-    self:Check(parent,L["启用爆发监控"],function() return db.enabled end,function(v) db.enabled=v;M:Apply() end)
     self:Paragraph(parent,L["种族 Buff 生效时显示剩余时间。爆发药共用一格，盗贼和德鲁伊的蓟叶茶单独显示，两者缺货时也保留。工程达到 200 后显示地精工兵与其他炸弹各一格，读取实际物品冷却。冷却中褪色并显示倒计时，就绪时恢复彩色。"])
     local preview=button(parent,L["预览爆发监控（8秒）"],218,function() M:Preview() end)
     preview:SetPoint("TOPLEFT",12,-parent.cursor);parent.cursor=parent.cursor+46
@@ -999,8 +989,6 @@ function U:BuildCooldownAlerts(parent)
     end
     local M=K.CooldownAlerts
     local function apply() M:Apply() end
-    self:Check(parent,L["启用冷却就绪提示"],function() return K.db.cooldownAlerts.enabled end,
-        function(v) K.db.cooldownAlerts.enabled=v;apply() end)
     self:Paragraph(parent,L["冷却结束时提示 4 秒。监控已装备的主动饰品、背包中的爆发药和已学会的种族爆发技能。"])
     local preview=button(parent,L["预览提示（5秒）"],210,function() M:Preview() end)
     preview:SetPoint("TOPLEFT",12,-parent.cursor);parent.cursor=parent.cursor+46
@@ -1033,8 +1021,6 @@ local function threatModule(parent)
 end
 function U:BuildThreat(parent)
     local M=threatModule(parent);if not M then return end
-    self:Check(parent,L["启用仇恨显示"],function() return K.db.threat.enabled end,
-        function(v) K.db.threat.enabled=v;M:Apply() end)
     self:Paragraph(parent,L["仅地下城／团队副本战斗中显示。大字为仇恨百分比；小字落后为 +、领先为 -，没有可比较的仇恨时隐藏。"])
     local preview=button(parent,L["预览数字与分档颜色（8秒）"],260,function() M:Preview() end)
     preview:SetPoint("TOPLEFT",12,-parent.cursor);parent.cursor=parent.cursor+46
@@ -1086,8 +1072,6 @@ local function preparationModule(parent)
 end
 function U:BuildPreparation(parent)
     local M=preparationModule(parent);if not M then return end
-    self:Check(parent,L["启用副本材料药剂清单"],function() return K.db.preparation.enabled end,
-        function(v) K.db.preparation.enabled=v;M:Apply() end)
     self:Check(parent,L["展开材料清单"],function() return not K.db.preparation.collapsed end,
         function(v) K.db.preparation.collapsed=not v;M:Refresh() end,
         L["点击游戏界面上的「材料清单」标题也可以展开或收起。"])
@@ -1453,7 +1437,6 @@ end
 
 function U:BuildDBMCountdown(parent)
     local module, db, common = K.DBMEnhancement, K.db.dbmCountdown, K.db.dbmEnhancement
-    dbmCheck(self, parent, common, "enabled", L["启用 DBM 增强"])
     dbmCheck(self, parent, common, "autoRole", L["自动职责"],
         L["开启后接管 DBM 自动职责。登录、重载、重新开启或切换天赋后，首次可设置队伍职责时各执行一次。治疗天赋设为治疗，其余设为输出。之后可手动调整。"])
     local hideDBM = self:Check(parent, L["隐藏已替换的 DBM 技能条"],
@@ -1744,54 +1727,143 @@ function U:RefreshEditor()
     if not c.y.editing then c.y:SetText(string.format("%.1f",y)) end
     if not c.step.editing then c.step:SetText(tostring(math.floor(K.Clamp(K.db.editor.step,1,100)))) end
 end
+-- Navigation has its own styling so action buttons retain their normal borders.
+local function paintNavigation(b)
+    local active=b.selected
+    b.indicator:SetShown(active)
+    b.fill:SetColorTexture(theme.accent[1],theme.accent[2],theme.accent[3],
+        active and .20 or b.hovered and .09 or 0)
+    if active or b.hovered then b.label:SetTextColor(1,1,1)
+    else b.label:SetTextColor(.83,.84,.88) end
+end
+
+local function navigationButton(parent,text,width,height,tab,callback)
+    local b=CreateFrame("Button",nil,parent)
+    b:SetSize(width,height)
+    b.fill=b:CreateTexture(nil,"BACKGROUND")
+    b.fill:SetAllPoints()
+    b.indicator=b:CreateTexture(nil,"ARTWORK")
+    b.indicator:SetColorTexture(unpack(theme.accent))
+    if tab then
+        b.indicator:SetPoint("BOTTOMLEFT");b.indicator:SetPoint("BOTTOMRIGHT");b.indicator:SetHeight(2)
+    else
+        b.indicator:SetPoint("TOPLEFT");b.indicator:SetPoint("BOTTOMLEFT");b.indicator:SetWidth(3)
+    end
+    b.label=font(b,14)
+    b.label:SetJustifyH(tab and "CENTER" or "LEFT")
+    b.label:SetPoint("LEFT",tab and 3 or 14,0)
+    b.label:SetPoint("RIGHT",-4,0)
+    b.label:SetWordWrap(true)
+    b.label:SetText(text)
+    b:SetScript("OnEnter",function() b.hovered=true;paintNavigation(b) end)
+    b:SetScript("OnLeave",function() b.hovered=false;paintNavigation(b) end)
+    b:SetScript("OnClick",callback)
+    scrollableControl(b)
+    paintNavigation(b)
+    return b
+end
+
+local function addPowerButton(nav,page)
+    local module=K[page.module]
+    local db=K.db[page.key]
+    if not module or not db then return end
+    local power=CreateFrame("Button",nil,nav)
+    power:SetSize(30,nav:GetHeight())
+    power:SetPoint("RIGHT")
+    nav.label:SetPoint("RIGHT",power,"LEFT",-2,0)
+    local strokes={}
+    local function stroke(x,y,x2,y2)
+        local line=power:CreateLine(nil,"ARTWORK")
+        line:SetThickness(2)
+        line:SetStartPoint("CENTER",power,x,y)
+        line:SetEndPoint("CENTER",power,x2,y2)
+        strokes[#strokes+1]=line
+    end
+    -- Draw the power symbol independently of the client font.
+    local x,y=-3,5.2
+    for i=1,16 do
+        local angle=math.rad(120+i*300/16)
+        local nx,ny=6*math.cos(angle),6*math.sin(angle)
+        stroke(x,y,nx,ny)
+        x,y=nx,ny
+    end
+    stroke(0,7,0,0)
+    local function refresh()
+        local color=db.enabled and theme.accent or {.50,.53,.60}
+        if power.hovered then color=db.enabled and {1,.62,.66} or {.80,.82,.86} end
+        for _,line in ipairs(strokes) do line:SetColorTexture(color[1],color[2],color[3],1) end
+    end
+    local function tooltip()
+        GameTooltip:SetOwner(power,"ANCHOR_RIGHT")
+        GameTooltip:AddLine(page.switchLabel)
+        GameTooltip:AddLine(db.enabled and L["已开启"] or L["未开启"],1,1,1)
+        GameTooltip:Show()
+    end
+    power:SetScript("OnEnter",function() power.hovered=true;refresh();tooltip() end)
+    power:SetScript("OnLeave",function() power.hovered=false;GameTooltip:Hide();refresh() end)
+    power:SetScript("OnClick",function()
+        if not K:CanConfigure() then return end
+        db.enabled=not db.enabled
+        if page.key=="dbmEnhancement" then
+            module:QueueAutoRole()
+            module:Refresh(true)
+        else
+            module:Apply()
+        end
+        if K.Movers and K.Movers.editing then K.Movers:SyncEntries() end
+        U:Refresh()
+        if power.hovered then tooltip() end
+    end)
+    nav.refreshPower=refresh
+    refresh()
+end
+
 local pages={
-    {key="teamBuffs",name=L["团队 Buff 监控"],description=L["自身 Buff 与队友框体的缺失提示"],tabs={
+    {key="teamBuffs",group=L["增益与准备"],module="TeamBuffs",switchLabel=L["启用团队 Buff 监控"],name=L["团队 Buff 监控"],description=L["自身 Buff 与队友框体的缺失提示"],tabs={
         {key="self",name=L["自身 Buff"],build="BuildTeamBuffs"},
         {key="frames",name=L["Buff 团队框架"],build="BuildFrameBuffs"}}},
-    {key="personalBuffs",name=L["个人 Buff 监控"],description=L["按职业提示缺失的自身增益"],tabs={
+    {key="personalBuffs",module="PersonalBuffs",switchLabel=L["启用个人 Buff 监控"],name=L["个人 Buff 监控"],description=L["按职业提示缺失的自身增益"],tabs={
         {key="general",name=L["通用选项"],build="BuildPersonalBuffs"},
         {key="class",name=L["职业选项"],build="BuildPersonalBuffClasses"}}},
-    {key="consumables",name=L["磨刀石与药剂"],description=L["武器涂抹与药剂 Buff"],tabs={
+    {key="consumables",module="Consumables",switchLabel=L["启用磨刀石与药剂监控"],name=L["磨刀石与药剂"],description=L["武器涂抹与药剂 Buff"],tabs={
         {key="display",name=L["显示设置"],build="BuildConsumables"},
         {key="potions",name=L["药剂选项"],build="BuildConsumableRules"},
         {key="order",name=L["图标排序"],build="BuildConsumableOrder"}}},
-    {key="undeadGear",name=L["条件装备提醒"],description=L["目标类型与区域加成"],tabs={
-        {key="general",name=L["通用"],build="BuildGearGeneral"},
-        {key="target",name=L["目标类型"],build="BuildGearTarget"},
-        {key="area",name=L["区域加成"],build="BuildGearArea"}}},
-    {key="trinkets",name=L["饰品监控"],description=L["可用提示、触发发光与冷却"],tabs={
-        {key="monitor",name=L["监控设置"],build="BuildTrinkets"},
-        {key="gear",name=L["装备监控"],build="BuildEquipmentMonitor"},
-        {key="icons",name=L["监控图标选项"],build="BuildTrinketIcons"},
-        {key="rules",name=L["饰品规则"],build="BuildRules"},
-        {key="swap",name=L["饰品更换"],build="BuildTrinketSwap"}}},
-    {key="burstMonitor",name=L["爆发监控"],description=L["种族爆发、药水与炸弹冷却"],build="BuildBurstMonitor"},
-    {key="cooldownAlerts",name=L["冷却就绪提示"],description=L["饰品、爆发药与种族技能冷却结束时提示"],build="BuildCooldownAlerts"},
-    {key="threat",name=L["仇恨显示"],description=L["仇恨百分比与第一／第二名差值"],tabs={
-        {key="display",name=L["显示设置"],build="BuildThreat"},
-        {key="bigColors",name=L["大字颜色"],build="BuildThreatBigColors"},
-        {key="smallColors",name=L["小字颜色"],build="BuildThreatSmallColors"}}},
-
-    {key="totems",name=L["图腾监控"],description=L["战斗中的萨满图腾增益"],build="BuildTotems",
-        searchTerms={"仅缺失时显示","僅缺失時顯示","只显示没吃到的","missing totem","show missing only"}},
-    {key="targetDebuffs",name=L["目标 Debuff 监控"],description=L["怪物减益与敌对玩家防御效果"],tabs={
-        {key="monsters",name=L["怪物 NPC"],build="BuildTargetDebuffMonsters"},
-        {key="players",name=L["敌对玩家"],build="BuildTargetDebuffPlayers"},
-        {key="icons",name=L["图标设置"],build="BuildTargetDebuffIcons"}}},
-    {key="convenience",name=L["便捷性设置"],description=L["快速焦点、材料补货与战斗计时"],tabs={
-        {key="frameFocus",name=L["快速焦点"],build="BuildFrameFocus"},
-        {key="reagents",name=L["自动购买施法材料"],build="BuildReagents"},
-        {key="combatTimer",name=L["战斗计时"],build="BuildConvenienceCombatTimer"}}},
-    {key="preparation",name=L["副本材料药剂清单"],description=L["按职业与天赋检查随身准备"],tabs={
+    {key="preparation",module="Preparation",switchLabel=L["启用副本材料药剂清单"],name=L["副本材料药剂清单"],description=L["按职业与天赋检查随身准备"],tabs={
         {key="display",name=L["显示设置"],build="BuildPreparation"},
         {key="materials",name=L["职业材料"],build="BuildPreparationMaterials"},
         {key="general",name=L["通用药剂选项"],build="BuildPreparationGeneral"},
         {key="potions",name=L["药剂选项"],build="BuildPreparationPotions"},
         {key="custom",name=L["自定义清单"],build="BuildPreparationCustom"}}},
-
+    {key="trinkets",group=L["战斗监控"],module="Trinkets",switchLabel=L["启用饰品监控"],name=L["饰品监控"],description=L["可用提示、触发发光与冷却"],tabs={
+        {key="monitor",name=L["监控设置"],build="BuildTrinkets"},
+        {key="gear",name=L["装备监控"],build="BuildEquipmentMonitor"},
+        {key="icons",name=L["监控图标选项"],build="BuildTrinketIcons"},
+        {key="rules",name=L["饰品规则"],build="BuildRules"},
+        {key="swap",name=L["饰品更换"],build="BuildTrinketSwap"}}},
+    {key="burstMonitor",module="BurstMonitor",switchLabel=L["启用爆发监控"],name=L["爆发监控"],description=L["种族爆发、药水与炸弹冷却"],build="BuildBurstMonitor"},
+    {key="cooldownAlerts",module="CooldownAlerts",switchLabel=L["启用冷却就绪提示"],name=L["冷却就绪提示"],description=L["饰品、爆发药与种族技能冷却结束时提示"],build="BuildCooldownAlerts"},
+    {key="threat",module="ThreatDisplay",switchLabel=L["启用仇恨显示"],name=L["仇恨显示"],description=L["仇恨百分比与第一／第二名差值"],tabs={
+        {key="display",name=L["显示设置"],build="BuildThreat"},
+        {key="bigColors",name=L["大字颜色"],build="BuildThreatBigColors"},
+        {key="smallColors",name=L["小字颜色"],build="BuildThreatSmallColors"}}},
+    {key="totems",module="Totems",switchLabel=L["启用图腾监控"],name=L["图腾监控"],description=L["战斗中的萨满图腾增益"],build="BuildTotems",
+        searchTerms={"仅缺失时显示","僅缺失時顯示","只显示没吃到的","missing totem","show missing only"}},
+    {key="targetDebuffs",name=L["目标 Debuff 监控"],description=L["怪物减益与敌对玩家防御效果"],tabs={
+        {key="monsters",name=L["怪物 NPC"],build="BuildTargetDebuffMonsters"},
+        {key="players",name=L["敌对玩家"],build="BuildTargetDebuffPlayers"},
+        {key="icons",name=L["图标设置"],build="BuildTargetDebuffIcons"}}},
+    {key="undeadGear",group=L["辅助功能"],name=L["条件装备提醒"],description=L["目标类型与区域加成"],tabs={
+        {key="general",name=L["通用"],build="BuildGearGeneral"},
+        {key="target",name=L["目标类型"],build="BuildGearTarget"},
+        {key="area",name=L["区域加成"],build="BuildGearArea"}}},
+    {key="convenience",name=L["便捷性设置"],description=L["快速焦点、材料补货与战斗计时"],tabs={
+        {key="frameFocus",name=L["快速焦点"],build="BuildFrameFocus"},
+        {key="reagents",name=L["自动购买施法材料"],build="BuildReagents"},
+        {key="combatTimer",name=L["战斗计时"],build="BuildConvenienceCombatTimer"}}},
 }
 if K.DBMEnhancement then
-    table.insert(pages, {key="dbmEnhancement",name=L["DBM 增强"],description=L["组队倒计时与 DBM 技能计时"],tabs={
+    table.insert(pages, {key="dbmEnhancement",module="DBMEnhancement",switchLabel=L["启用 DBM 增强"],name=L["DBM 增强"],description=L["组队倒计时与 DBM 技能计时"],tabs={
         {key="countdown",name=L["开怪与休息"],build="BuildDBMCountdown"},
         {key="timeline",name=L["竖向时间轴"],build="BuildDBMTimeline"},
         {key="full",name=L["全程计时条"],build="BuildDBMFullTimers"}}})
@@ -1803,7 +1875,7 @@ function U:FindSettings(query)
     if query=="" then return end
     local function matches(value) return value and value:lower():find(query,1,true) end
     for _,page in ipairs(pages) do
-        if matches(page.name) then return page.key end
+        if matches(page.name) or matches(page.switchLabel) then return page.key end
         for _,tab in ipairs(page.tabs or {}) do
             if matches(tab.name) then return page.key,tab.key end
         end
@@ -1862,13 +1934,21 @@ function U:Create()
         function(v) K.db.minimap.shown=v;K.Minimap:Apply() end,118)
     minimap:SetPoint("RIGHT",close,"LEFT",-132,0)
     minimap:SetFrameLevel(close:GetFrameLevel())
-    local side=CreateFrame("Frame",nil,f,"BackdropTemplate");side:SetPoint("TOPLEFT",10,-86);side:SetPoint("BOTTOMLEFT",10,50);side:SetWidth(194);panel(side,.026,.029,.04,1)
-    local navStep=math.min(49,math.floor((f:GetHeight()-86-50-20-43)/(#pages-1)))
-    for i,page in ipairs(pages) do
-        local nav=button(side,page.name,178,function() U:Select(page.key) end)
-        nav:SetHeight(math.min(43,navStep-2));nav:SetPoint("TOPLEFT",8,-10-(i-1)*navStep)
-        nav.label:ClearAllPoints();nav.label:SetJustifyH("LEFT");nav.label:SetPoint("LEFT",14,0);nav.label:SetWidth(nav:GetWidth()-22)
+    local side=CreateFrame("Frame",nil,f)
+    side:SetPoint("TOPLEFT",10,-86);side:SetPoint("BOTTOMLEFT",10,50);side:SetWidth(194)
+    local y=0
+    for _,page in ipairs(pages) do
+        if page.group then
+            if y>0 then y=y+8 end
+            local heading=font(side,16,theme.accent)
+            heading:SetPoint("TOPLEFT",8,-y-4);heading:SetText(page.group)
+            y=y+28
+        end
+        local nav=navigationButton(side,page.name,178,34,false,function() U:Select(page.key) end)
+        nav:SetPoint("TOPLEFT",8,-y)
+        if page.module then addPowerButton(nav,page) end
         self.navigation[page.key]=nav
+        y=y+35
     end
     self.pageTitle=font(f,23);self.pageTitle:SetPoint("TOPLEFT",225,-26)
     self.pageDescription=font(f,14,{.64,.69,.76});self.pageDescription:SetPoint("TOPLEFT",226,-58)
@@ -1896,7 +1976,7 @@ function U:Select(key,tabKey)
             self.current=key
             self.pageTitle:SetText(page.name);self.pageDescription:SetText(page.description)
             for name,nav in pairs(self.navigation) do
-                nav.selected=name==key;paint(nav)
+                nav.selected=name==key;paintNavigation(nav)
             end
             for _,list in pairs(self.tabButtons) do for _,tab in pairs(list) do tab:Hide() end end
             self.tabButtons[key]=self.tabButtons[key] or {}
@@ -1906,11 +1986,11 @@ function U:Select(key,tabKey)
                 local control=self.tabButtons[key][tab.key]
                 if not control then
                     local width=math.min(150,math.floor((646-(#page.tabs-1)*10)/#page.tabs))
-                    control=button(self.frame,tab.name,width,function() U:Select(key,tab.key) end)
+                    control=navigationButton(self.frame,tab.name,width,32,true,function() U:Select(key,tab.key) end)
                     control:SetPoint("TOPLEFT",226+(i-1)*(width+10),-86)
                     self.tabButtons[key][tab.key]=control
                 end
-                control.selected=tab.key==selected;paint(control);control:Show()
+                control.selected=tab.key==selected;paintNavigation(control);control:Show()
                 if control.selected then definition=tab end
             end
             if not definition then return self:Select(key,page.tabs[1].key) end
@@ -1953,6 +2033,9 @@ end
 function U:Refresh()
     if self.refreshing then return end
     self.refreshing=true
+    for _,nav in pairs(self.navigation) do
+        if nav.refreshPower then nav.refreshPower() end
+    end
     for _,refresh in ipairs(self.refreshers) do refresh() end
     self.refreshing=false
 end

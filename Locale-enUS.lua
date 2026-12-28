@@ -1048,3 +1048,6 @@ L["未检测到 EUI 区域功能，请启用 EllesmereUI 和 Forever 基础。"]
 L["已开启"] = "On"
 L["对亡灵提高攻击强度"] = "Attack power against undead"
 L["未开启"] = "Off"
+L["增益与准备"] = "Buffs & Prep"
+L["战斗监控"] = "Combat Tracking"
+L["辅助功能"] = "Tools"
