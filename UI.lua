@@ -1771,27 +1771,18 @@ local function addPowerButton(nav,page)
     power:SetSize(30,nav:GetHeight())
     power:SetPoint("RIGHT")
     nav.label:SetPoint("RIGHT",power,"LEFT",-2,0)
-    local strokes={}
-    local function stroke(x,y,x2,y2)
-        local line=power:CreateLine(nil,"ARTWORK")
-        line:SetThickness(2)
-        line:SetStartPoint("CENTER",power,x,y)
-        line:SetEndPoint("CENTER",power,x2,y2)
-        strokes[#strokes+1]=line
+    local icon=power:CreateTexture(nil,"ARTWORK")
+    icon:SetTexture("Interface\\AddOns\\KzzRaidToolbox\\Media\\Power.tga")
+    icon:SetSize(18,18)
+    icon:SetPoint("CENTER")
+    if icon.SetSnapToPixelGrid then
+        icon:SetSnapToPixelGrid(true)
+        icon:SetTexelSnappingBias(.5)
     end
-    -- Draw the power symbol independently of the client font.
-    local x,y=-3,5.2
-    for i=1,16 do
-        local angle=math.rad(120+i*300/16)
-        local nx,ny=6*math.cos(angle),6*math.sin(angle)
-        stroke(x,y,nx,ny)
-        x,y=nx,ny
-    end
-    stroke(0,7,0,0)
     local function refresh()
         local color=db.enabled and theme.accent or {.50,.53,.60}
         if power.hovered then color=db.enabled and {1,.62,.66} or {.80,.82,.86} end
-        for _,line in ipairs(strokes) do line:SetColorTexture(color[1],color[2],color[3],1) end
+        icon:SetVertexColor(color[1],color[2],color[3],1)
     end
     local function tooltip()
         GameTooltip:SetOwner(power,"ANCHOR_RIGHT")
