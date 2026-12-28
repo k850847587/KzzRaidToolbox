@@ -1,7 +1,7 @@
 local addonName,K=...
 local L = K.L
 _G.KzzRaidToolbox=K
-K.name,K.version=addonName,"1.12.87"
+K.name,K.version=addonName,"1.12.88"
 K.teamBuffMaxPerLine=10
 K.theme={accent={233/255,99/255,115/255,1},hex="e96373"}
 K.icon="Interface\\AddOns\\KzzRaidToolbox\\Media\\KzzIcon.tga"
@@ -15,8 +15,6 @@ K.defaults={schema=1,minimap={shown=true,angle=245},window={},editor={texture="S
         point="LEFT",relative="CENTER",x=-335,y=170},
     frameBuffs={enabled=true,size=19},
     frameFocus={enabled=true},
-    undeadGear={enabled=true,target=true,suggest=true,warn=true,area=false,outputOnly=true,fontSize=16,point="CENTER",relative="CENTER",x=0,y=150,locked=true,
-        areas={outdoor=false,party=true,raid=true,pvp=false}},
     consumables={enabled=true,showInCombat=false,weapons=true,potions=true,locked=true,size=31,fontSize=11,spacing=4,growth="RIGHT",
         areas={outdoor=false,party=true,raid=true,pvp=false},custom={},order={},icons={},splitRows=false,maxPerRow=4,rowGrowth="DOWN",point="LEFT",relative="CENTER",x=-377,y=72},
     targetDebuffs={enabled=true,combatOnly=true,showAll=false,locked=true,size=31,fontSize=10,spacing=3,growth="RIGHT",
@@ -109,6 +107,22 @@ function K:Signal(event,...)
     for _,callback in pairs(self.signals[event] or {}) do callback(...) end
 end
 function K:RegisterModule(name,init,apply) self.modules[#self.modules+1]={name=name,init=init,apply=apply} end
+function K:IsLoaded(name)
+    local check=C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
+    return check and check(name)
+end
+
+function K:SuppressionReason(key)
+    if key=="dbmEnhancement" and self:IsLoaded("BigWigs") then
+        return L["BigWigs 已加载，DBM 增强已自动暂停。"]
+    elseif key=="trinkets" and self:IsLoaded("RurutiaSA_Trinkets") then
+        local db=_G.RurutiaSA_TrinketsDB
+        if not (db and db.options and db.options.enabled==false) then
+            return L["露露饰品监控已启用，饰品监控已自动暂停。"]
+        end
+    end
+end
+
 function K:Apply()
     local reportError=geterrorhandler()
     for _,module in ipairs(self.modules) do

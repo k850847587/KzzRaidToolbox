@@ -9,6 +9,8 @@ T.definitions={
     {key="earth",name=L["大地之力图腾"],shortName=L.TOTEM_SHORT_EARTH,icon="Spell_Nature_EarthBindTotem",ids={8076,8162,8163,10441,25362}},
     {key="agility",name=L["风之优雅图腾"],shortName=L.TOTEM_SHORT_GRACE,icon="Spell_Nature_InvisibilityTotem",ids={8836,10626,25360}},
     {key="windfury",name=L["风怒图腾"],shortName=L.TOTEM_SHORT_WINDFURY,icon="Spell_Nature_Windfury",ids={8515,10609,10612}},
+    {key="shout",name=L["战斗怒吼"],shortName=L.TOTEM_SHORT_SHOUT,icon="Ability_Warrior_BattleShout",ids={6673,5242,6192,11549,11550,11551,25289}},
+    {key="trueshot",name=L["强击光环"],shortName=L.TOTEM_SHORT_TRUESHOT,icon="Ability_TrueShot",ids={19506,20905,20906}},
     {key="mana",name=L["法力之泉图腾"],shortName=L.TOTEM_SHORT_MANA,icon="Spell_Nature_ManaRegenTotem",ids={5677,10491,10493,10494}},
 }
 local coordinates={TOPLEFT={0,1},TOP={.5,1},TOPRIGHT={1,1},LEFT={0,.5},CENTER={.5,.5},RIGHT={1,.5},
@@ -40,13 +42,15 @@ local function physicalTotems()
     local mode=K.CharacterStats:GetProfile().autoMode
     return mode=="melee" or mode=="ranged"
 end
-function T:Selection(single)
+function T:Selection(single,shamans,warrior,hunter)
     local list={}
     local mana=self:UsesMana()
     local physical=physicalTotems()
     for _,def in ipairs(self.definitions) do
-        if (def.key=="mana" and mana) or (physical and def.key=="agility" and not single)
-            or (physical and (def.key=="earth" or def.key=="windfury")) then
+        local key=def.key
+        if key=="shout" and warrior~=false or key=="trueshot" and hunter~=false
+            or shamans~=0 and ((key=="mana" and mana) or (physical and key=="agility" and not single)
+                or (physical and (key=="earth" or key=="windfury"))) then
             list[#list+1]=def
         end
     end
@@ -69,6 +73,7 @@ end
 function T:ScanScope()
     self.eligible=false
     self.shamanCount=0
+    self.warrior,self.hunter=false,false
     local inside,kind=call(IsInInstance)
     if not yes(inside) or not K.Plain(kind) or (kind~="party" and kind~="raid") or not yes(call(IsInGroup)) then return end
     local count=math.floor(K.Clamp(call(GetNumGroupMembers),0,40))
@@ -85,9 +90,11 @@ function T:ScanScope()
             local _,token=call(UnitClass,unit)
             if K.Plain(token) then class=token end
         end
-        if class=="SHAMAN" then self.shamanCount=self.shamanCount+1 end
+        if class=="SHAMAN" then self.shamanCount=math.min(2,self.shamanCount+1)
+        elseif class=="WARRIOR" then self.warrior=true
+        elseif class=="HUNTER" then self.hunter=true end
     end
-    self.eligible=self.shamanCount>0
+    self.eligible=self.shamanCount>0 or self.warrior or self.hunter
 end
 local function createRow(parent)
     local frame=CreateFrame("Frame",nil,parent)
@@ -98,9 +105,8 @@ function T:Create()
     if self.frame then return end
     local frame=CreateFrame("Frame","KzzRaidToolboxTotems",UIParent);self.frame=frame
     frame:SetFrameStrata("MEDIUM");frame:Hide()
-    self.row=createRow(frame)
-    self.singleRow=createRow(frame)
-    self.drag=K.Movers:Create(frame,self,function() return K.db.totems end,L["图腾监控"],"KzzRaidToolboxTotemsMover",
+    self.rows={}
+    self.drag=K.Movers:Create(frame,self,function() return K.db.totems end,L["图腾增益"],"KzzRaidToolboxTotemsMover",
         function() return not self.inCombat and not InCombatLockdown() end)
 end
 function T:LabelSize(size)
@@ -308,12 +314,31 @@ function T:Layout()
     local width,height=self:IconLayout(list)
     if self.layoutReady then self:Anchor() end
     self.frame:SetSize(width,height);self.layoutReady=true;self:Anchor()
-    if #list>0 and not self.row.container and not InCombatLockdown() and C_AddOns and C_AddOns.LoadAddOn then
+    if #list>0 and (not self.row or not self.row.container) and not InCombatLockdown() and C_AddOns and C_AddOns.LoadAddOn then
         pcall(C_AddOns.LoadAddOn,"Blizzard_AuraContainer")
     end
-    -- Prepare both native layouts before combat. Roster changes only switch rows.
-    self.row:Layout(list)
-    self.singleRow:Layout(self:Selection(true))
+    -- Prepare the native aura layouts before combat. A roster change in combat
+    -- selects a row without changing a protected aura container's contents.
+    local prepared={}
+    self:Hide()
+    self.pool=self.pool or {}
+    for n=0,2 do
+        for bits=0,3 do
+            local key=n*4+bits
+            local set=self:Selection(n==1,n,bits%2==1,bits>=2)
+            local ids={}
+            for _,def in ipairs(set) do ids[#ids+1]=def.key end
+            local signature=table.concat(ids,",")
+            if not prepared[signature] then
+                local row=self.pool[signature] or createRow(self.frame)
+                self.pool[signature]=row
+                row:Layout(set)
+                prepared[signature]=row
+            end
+            self.rows[key]=prepared[signature]
+        end
+    end
+    self.row=self.rows[11]
 end
 function Row:Hide()
     self:TrackAuras(false)
@@ -324,8 +349,7 @@ function Row:Hide()
     self.frame:Hide()
 end
 function T:Hide()
-    if self.row then self.row:Hide() end
-    if self.singleRow then self.singleRow:Hide() end
+    if self.currentRow then self.currentRow:Hide();self.currentRow=nil end
     if self.drag then self.drag:Update(false) end
     if self.frame then self.frame:Hide() end
 end
@@ -343,12 +367,12 @@ end
 function T:Display()
     if not self.active then self:Hide();return end
     local preview=not self.inCombat and (not K.db.totems.locked or self.previewUntil~=nil)
-    local single=not preview and self.shamanCount==1
-    local row=single and self.singleRow or self.row
-    local other=single and self.row or self.singleRow
-    if other and other.frame:IsShown() then other:Hide() end
+    local key=self.shamanCount*4+(self.warrior and 1 or 0)+(self.hunter and 2 or 0)
+    local row=preview and self.row or self.rows[key]
+    if self.currentRow and self.currentRow~=row then self.currentRow:Hide() end
+    self.currentRow=row
     local show=preview or self.inCombat and self.eligible and row and row.ready
-    if not show or not row.list or #row.list==0 then self:Hide();return end
+    if not show or not row or not row.list or #row.list==0 then self:Hide();return end
     if not row:Display(preview) then self:Hide();return end
     self.frame:Show();self.drag:Update(preview and not K.db.totems.locked)
 end
@@ -391,7 +415,7 @@ function T:Apply()
 end
 function T:Preview()
     if InCombatLockdown() then return end
-    if not K.db.totems.enabled then K:Print(L["请先启用图腾监控。"]);return end
+    if not K.db.totems.enabled then K:Print(L["请先启用图腾增益。"]);return end
     self:Apply();self.previewUntil=GetTime()+10;self:Display()
     K:After("totems-preview",10,function() T.previewUntil=nil;T:Display() end)
 end

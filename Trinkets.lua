@@ -345,13 +345,25 @@ function M:Listen(mode)
     end
 end
 function M:Apply()
+    local paused=K:SuppressionReason("trinkets")
+    self.paused=paused
     if InCombatLockdown() then
+        if paused then
+            self.active=false
+            if self.frame then self.frame:Hide() end
+            self:StopPreview()
+        end
         self.pending=true
         self:Listen(self.active and "active" or "idle")
         return
     end
     if self.drag and self.moving then self.drag:Finish() end
     local db=K.db.trinkets
+    if paused then
+        self:Stop(true)
+        self:Listen("off")
+        return
+    end
     if not db.enabled or db.areas[K:MonitorArea()]~=true then
         self:Stop(not db.enabled)
         self:Listen(db.enabled and "idle" or "off")
@@ -383,7 +395,7 @@ function M:LayoutPreview()
     self.drag:Position(p)
 end
 function M:Preview(enchant)
-    if InCombatLockdown() then return end
+    if K:SuppressionReason("trinkets") or InCombatLockdown() then return end
     self:Create();self:StopPreview()
     if not self.preview then
         local p=CreateFrame("Frame",nil,UIParent);self.preview=p
@@ -419,6 +431,21 @@ function M:Preview(enchant)
     end)
     K:After("trinkets-preview",8,function() M:StopPreview() end)
 end
+-- The external module has a live switch but no public change event.
+local function watchTrinkets()
+    if not K.ready then K:After("trinkets-provider",1,watchTrinkets);return end
+    if M.paused~=K:SuppressionReason("trinkets") then
+        M:Apply()
+        if K.Movers.editing then K.Movers:SyncEntries() end
+        if K.UI.frame and K.UI.frame:IsShown() then K.UI:Refresh() end
+    end
+    K:After("trinkets-provider",1,watchTrinkets)
+end
 K:RegisterModule("Trinkets",function()
+    local function startWatch() K:After("trinkets-provider",1,watchTrinkets) end
+    if K:IsLoaded("RurutiaSA_Trinkets") then startWatch() end
+    K:On("ADDON_LOADED",M,function(_,name)
+        if name=="RurutiaSA_Trinkets" then startWatch() end
+    end)
     K:Subscribe("TRINKET_RULES",M,function() M:Queue(true) end)
 end,function() M:Apply() end)

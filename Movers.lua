@@ -8,12 +8,11 @@ M.definitions={
     {key="consumables",title=L["磨刀石与药剂"],module="Consumables"},
     {key="trinkets",title=L["饰品监控"],module="Trinkets"},
     {key="burstMonitor",title=L["爆发监控"],module="BurstMonitor"},
-    {key="totems",title=L["图腾监控"],module="Totems"},
+    {key="totems",title=L["图腾增益"],module="Totems"},
     {key="targetDebuffs",title=L["目标 Debuff · 输出"],module="TargetDebuffs"},
     {key="targetDebuffMitigation",title=L["目标 Debuff · 减伤"],module="TargetDebuffMitigation"},
     {key="threat",title=L["仇恨显示"],module="ThreatDisplay"},
     {key="cooldownAlerts",title=L["冷却就绪提示"],module="CooldownAlerts"},
-    {key="undeadGear",title=L["条件装备提醒"],module="UndeadGear"},
     {key="combatTimer",title=L["战斗计时"],module="CombatTimer"},
     {key="preparation",title=L["副本材料药剂清单"],module="Preparation"},
 }
@@ -24,7 +23,7 @@ local growthPoints={LEFT="RIGHT",RIGHT="LEFT",UP="BOTTOM",DOWN="TOP"}
 local coordinateLabels={LEFT=L["左侧中心"],RIGHT=L["右侧中心"],BOTTOM=L["下侧中心"],TOP=L["上侧中心"],
     BOTTOMLEFT=L["左下角"],CENTER=L["中心"]}
 local function fixedAnchor(key,db)
-    if key=="cooldownAlerts" or key=="undeadGear" then return "CENTER" end
+    if key=="cooldownAlerts" then return "CENTER" end
     if key=="trinkets" or key=="burstMonitor" or key=="personalBuffs" then return growthPoints[db.growth] or "LEFT" end
     if key=="dbmFullTimers" then return growthPoints[db.growth] or "TOP" end
 end
@@ -72,11 +71,6 @@ function Controller:Position(frame)
         local preview=self.owner:EditorModel()
         local dx,dy=pointOffset(db.point,preview.width,preview.height)
         db.x,db.y=K.Number(db.x,0)-dx,K.Number(db.y,0)-dy
-    elseif self.key=="undeadGear" and (db.point~="CENTER" or db.relative~="CENTER") then
-        local px,py=pointOffset(db.point,self.frame:GetWidth(),self.frame:GetHeight())
-        local rx,ry=pointOffset(db.relative,UIParent:GetWidth(),UIParent:GetHeight())
-        db.x,db.y=K.Number(db.x,0)+rx-px,K.Number(db.y,0)+ry-py
-        db.relative="CENTER"
     end
     db.point=point or db.point
     frame=frame or self.frame
@@ -588,7 +582,7 @@ function M:CreateEntry(def)
     if self.entries[def.key] then return self.entries[def.key] end
     local entry={def=def};self.entries[def.key]=entry
     local box=CreateFrame("Frame",nil,UIParent,"BackdropTemplate");entry.box=box
-    box:SetMovable(true);box:SetClampedToScreen(def.key~="undeadGear");box:SetFrameStrata("DIALOG");box:SetFrameLevel(200)
+    box:SetMovable(true);box:SetClampedToScreen(true);box:SetFrameStrata("DIALOG");box:SetFrameLevel(200)
     entry.content=CreateFrame("Frame",nil,box);entry.content:EnableMouse(false)
     box:EnableMouse(true);box:RegisterForDrag("LeftButton")
     entry.caption=box:CreateFontString(nil,"OVERLAY","GameFontNormal")
@@ -607,7 +601,7 @@ function M:EntryEnabled(def)
     local module=K[def.module]
     local db=K.db[def.key]
     if not module or not db then return false end
-    if def.key=="undeadGear" then return module:Enabled() end
+    if K:SuppressionReason(def.parent or def.key) then return false end
     if def.parent and K.db[def.parent].enabled~=true then return false end
     return db.enabled==true
 end

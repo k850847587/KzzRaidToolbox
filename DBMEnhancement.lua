@@ -596,7 +596,7 @@ end
 function Enhancement:HideNativePullNumbers(timer, ...)
     local db = K.db.dbmCountdown
     local party = self.party
-    if not (db.enabled and db.hidePullNumbers and K.db.dbmEnhancement.enabled and not K.Movers.editing
+    if K:SuppressionReason("dbmEnhancement") or not (db.enabled and db.hidePullNumbers and K.db.dbmEnhancement.enabled and not K.Movers.editing
         and party and party.kind == "pull") then return end
     if not canMask(timer) or not K.Plain(timer.type) or timer.type ~= playerCountdown
         or not K.Plain(timer.anchorCenter) or not timer.anchorCenter then return end
@@ -619,7 +619,8 @@ function Enhancement:Refresh(reanchor)
     local suppressedTimeline = self:TimelineSuppressed()
     local compatibilityChanged = self.rurutiaActive ~= suppressedTimeline
     self.rurutiaActive = suppressedTimeline
-    local live = K.db.dbmEnhancement.enabled and not K.Movers.editing
+    local paused = K:SuppressionReason("dbmEnhancement")
+    local live = not paused and K.db.dbmEnhancement.enabled and not K.Movers.editing
     local enabledCountdown = live and K.db.dbmCountdown.enabled
     local enabledTimeline = live and K.db.dbmTimeline.enabled and not suppressedTimeline
     local enabledFull = live and K.db.dbmFullTimers.enabled
@@ -639,7 +640,7 @@ function Enhancement:Refresh(reanchor)
     local wanted = {}
     -- RTL controls native DBM bar visibility while its timeline is enabled.
     -- Sharing the alpha/mouse hooks would cause each addon to save the other's masked state.
-    if K.db.dbmEnhancement.hideDBM and not suppressedTimeline then
+    if not paused and K.db.dbmEnhancement.hideDBM and not suppressedTimeline then
         -- The full timer view keeps overflow in its ordered queue until a row is available.
         local covered = enabledFull and timers or timeline.items
         for _, timer in ipairs(covered) do
@@ -648,7 +649,7 @@ function Enhancement:Refresh(reanchor)
     end
     for index, view in ipairs(views) do
         local db = K.db[view.key]
-        local suppressed = view.key == "dbmTimeline" and suppressedTimeline
+        local suppressed = paused or view.key == "dbmTimeline" and suppressedTimeline
         local finish = self.previews[view.key]
         if finish and (finish <= now or suppressed) then self.previews[view.key] = nil; finish = nil end
         local unlocked = not suppressed and not db.locked and K:CanConfigure() and not K.Movers.editing
@@ -717,7 +718,7 @@ end
 
 local function autoRoleEnabled()
     local db = K.db and K.db.dbmEnhancement
-    return db and db.enabled and db.autoRole
+    return db and db.enabled and db.autoRole and not K:SuppressionReason("dbmEnhancement")
 end
 
 local function canSetRole()
@@ -808,6 +809,7 @@ function Enhancement:BindAutoRole(dbm)
 end
 
 function Enhancement:BindDBM()
+    if K:SuppressionReason("dbmEnhancement") then return end
     local dbm, dbt = _G.DBM, _G.DBT
     self:BindAutoRole(dbm)
     if self.dbm or not dbm or not dbm.RegisterCallback or not dbt or not dbt.GetBar then return end
@@ -872,6 +874,7 @@ function Enhancement:BindDBM()
 end
 
 function Enhancement:Preview(key)
+    if K:SuppressionReason("dbmEnhancement") then return end
     if key == "dbmTimeline" and self:TimelineSuppressed() then return end
     self.previews[key] = GetTime() + 8
     self:Refresh()
@@ -901,7 +904,11 @@ function Enhancement:Init()
         end)
     end
     K:On("ADDON_LOADED", self, function(_, name)
-        if name == "DBM-Core" then
+        if name == "BigWigs" then
+            self:Refresh(true)
+            if K.Movers.editing then K.Movers:SyncEntries() end
+            if K.UI.frame and K.UI.frame:IsShown() then K.UI:Refresh() end
+        elseif name == "DBM-Core" then
             self:BindDBM()
         elseif name == "Rurutia_Timeline" then
             self:BindRurutiaTimeline()
@@ -950,7 +957,7 @@ for _, view in ipairs(views) do
     table.insert(K.Movers.definitions, { key = view.key, title = view.title, module = view.module, parent = "dbmEnhancement" })
     function view:Create() Enhancement:Create() end
     function view:EditorModel()
-        if self.key == "dbmTimeline" and Enhancement:TimelineSuppressed() then return layout(self, {}) end
+        if K:SuppressionReason("dbmEnhancement") or self.key == "dbmTimeline" and Enhancement:TimelineSuppressed() then return layout(self, {}) end
         return layout(self, samples(self, GetTime()))
     end
     function view:DrawEditor(entry, bounds)

@@ -24,6 +24,11 @@ P.definitions={
     {key="demoralizing",category="mitigation",providers={"DRUID","WARRIOR","PALADIN","WARLOCK"},name=L["挫志（熊／战士／辩护／虚弱）"],icon="Ability_Druid_DemoralizingRoar",variants={
         {key="demoralizing",ids={99,1735,9490,9747,9898,1160,6190,11554,11555,11556,440667,
             702,1108,6205,7646,11707,11708}}}},
+    {key="thunderClap",category="mitigation",providers={"WARRIOR"},name=L["雷霆一击"],icon="Spell_Nature_ThunderClap",variants={
+        {key="thunderClap",ids={6343,8198,8204,8205,11580,11581}}}},
+    {key="mortal",category="mitigation",providers={"WARRIOR","ROGUE"},name=L["致死效果"],icon="Ability_Warrior_SavageBlow",variants={
+        {key="mortalStrike",ids={12294,21551,21552,21553}},
+        {key="woundPoison",ids={13218,13222,13223,13224}}}},
     {key="wisdom",category="mitigation",providers={"PALADIN"},name=L["智慧审判"],icon="Spell_Holy_RighteousnessAura",variants={
         {key="wisdom",ids={20186,20354,20355}}}},
     {key="light",category="mitigation",providers={"PALADIN"},name=L["圣光审判"],icon="Spell_Holy_HealingAura",variants={

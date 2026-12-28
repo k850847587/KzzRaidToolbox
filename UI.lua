@@ -927,8 +927,8 @@ function U:BuildTotems(parent)
     local function apply() totems:Apply() end
     self:Check(parent,L["仅缺失时显示"],function() return db.missingOnly end,
         function(v) db.missingOnly=v;apply();self:Refresh() end,
-        L["只显示缺少的图腾，获得增益后剩余图标自动收拢。"])
-    self:Paragraph(parent,L["副本战斗中按全团或五人队伍名单统计萨满，死亡或离线仍计入。没有萨满时隐藏。法系和治疗只监控法力之泉。物理天赋监控大地之力、风怒和法力之泉，2 名及以上再加风之优雅。战士和盗贼跳过法力之泉。"])
+        L["只显示缺少的增益，获得增益后剩余图标自动收拢。"])
+    self:Paragraph(parent,L["副本战斗中，队伍或团队有战士时监控战斗怒吼，有猎人时监控强击光环。按全团或小队名单统计萨满，离线或死亡仍计入。法系和治疗只看法力之泉，物理天赋加大地之力和风怒，2 名萨满起再加风之优雅。战士和盗贼跳过法力之泉。"])
     local preview=button(parent,L["预览图标（10秒）"],220,function() K.Totems:Preview() end)
     preview:SetPoint("TOPLEFT",12,-parent.cursor);parent.cursor=parent.cursor+46
     self:Range(parent,L["图标大小"],function() return K.db.totems.size end,
@@ -953,7 +953,7 @@ function U:BuildTargetDebuffMonsters(parent)
         function(v) mitigation.enabled=v;apply() end)
     self:Check(parent,L["全部显示输出 Debuff"],function() return db.showAll end,
         function(v) db.showAll=v;apply() end)
-    self:Paragraph(parent,L["输出默认按天赋和队伍职业筛选。开启全部显示后，破甲、精灵之火、鲁莽诅咒和元素诅咒会一起显示。减伤包括挫志（含骑士辩护、虚弱诅咒）、智慧审判和圣光审判。"])
+    self:Paragraph(parent,L["输出默认按天赋和队伍职业筛选。开启全部显示后，破甲、精灵之火、鲁莽诅咒和元素诅咒会一起显示。减伤包括挫志（含骑士辩护、虚弱诅咒）、雷霆一击、致死效果、智慧审判和圣光审判。"])
 end
 function U:BuildTargetDebuffIcons(parent)
     local function apply() K.TargetDebuffs:ApplyAll() end
@@ -1546,54 +1546,6 @@ function U:BuildDBMFullTimers(parent)
     self:BuildDBMPosition(parent, "dbmFullTimers", "DBMFullTimers")
 end
 
-local function gearOption(ui,parent,key,label)
-    local db=K.db.undeadGear
-    return ui:Check(parent,label,function() return db[key] end,function(v)
-        if (key=="area" or key=="outputOnly") and K.UndeadGear:Dependency() then ui:Refresh();return end
-        db[key]=v
-        K.UndeadGear:Apply()
-        if key=="area" then ui:Refresh() end
-    end)
-end
-function U:BuildGearGeneral(parent)
-    local db=K.db.undeadGear
-    local module=K.UndeadGear
-    self:Section(parent,L["条件装备提醒"])
-    self:Range(parent,L["文字大小"],function() return db.fontSize end,function(v)
-        db.fontSize=v
-        module:Apply()
-    end,10,32)
-    local preview=button(parent,L["预览"],130,function() module:Preview() end)
-    preview:SetPoint("TOPLEFT",12,-parent.cursor)
-    parent.cursor=parent.cursor+46
-    self:Paragraph(parent,L["目标类型提醒仅在脱战并选中敌对的 63 级或问号等级怪物时生效。区域加成按 EUI 所在区域判断。"])
-    self:Paragraph(parent,L["点击实际提醒后，目标和区域提醒一起静默 5 分钟。输入 /reload 可提前重置。"])
-    sceneOptions(parent,db,function() module:Apply() end)
-end
-function U:BuildGearTarget(parent)
-    self:Section(parent,L["目标类型"])
-    gearOption(self,parent,"target",L["启用目标类型提醒"])
-    gearOption(self,parent,"suggest",L["亡灵目标：背包有对应饰品时提醒换上"])
-    gearOption(self,parent,"warn",L["非亡灵目标：已佩戴对应饰品时提醒换下"])
-    self:Paragraph(parent,L["仅检测敌对的 63 级或问号等级怪物。只监控黎明之印（攻强）和黎明符文（法伤）。"])
-    self:Paragraph(parent,L["点击实际提醒后，目标和区域提醒一起静默 5 分钟。输入 /reload 可提前重置。"])
-end
-function U:BuildGearArea(parent)
-    self:Section(parent,L["区域加成"])
-    local module=K.UndeadGear
-    local ready=L["EUI 区域识别可用。关闭「当前位置」和「生物群系装备」按钮也能检查穿戴装备和背包物品。"]
-    local status=self:Paragraph(parent,module:Dependency() or ready,52)
-    local toggle=gearOption(self,parent,"area",L["启用区域加成提醒"])
-    local output=gearOption(self,parent,"outputOnly",L["仅提示输出加成"])
-    self.refreshers[#self.refreshers+1]=function()
-        local reason=module:Dependency()
-        status:SetText(reason or ready)
-        enabled(toggle,not reason)
-        enabled(output,not reason and K.db.undeadGear.area)
-    end
-    self:Paragraph(parent,L["点击实际提醒后，目标和区域提醒一起静默 5 分钟。输入 /reload 可提前重置。"])
-end
-
 function U:ShowReleaseNotes(notes)
     local f=self.releaseNotesFrame
     if not f then
@@ -1643,17 +1595,6 @@ function U:CreateEditor()
         row:SetHeight(26);row:SetPoint("TOPLEFT",18,-48-(index-1)*30)
         controls.rows[def.key]=row
     end
-    local function adjust(delta)
-        local db=K.db.undeadGear
-        db.fontSize=K.Clamp(db.fontSize+delta,10,32)
-        local entry=mover.entries.undeadGear
-        entry.model=mover:SampleModel(entry.def)
-        mover:Select("undeadGear")
-    end
-    controls.smaller=button(f,L["字 −"],50,function() adjust(-1) end)
-    controls.larger=button(f,L["字 +"],50,function() adjust(1) end)
-    controls.smaller:SetPoint("TOPLEFT",18,-coordinatesTop-110)
-    controls.larger:SetPoint("TOPRIGHT",-18,-coordinatesTop-110)
     local function field(label,x,y,width)
         local text=font(f,13);text:SetPoint("TOPLEFT",x,y);text:SetText(label)
         local box=CreateFrame("EditBox",nil,f,"BackdropTemplate")
@@ -1721,8 +1662,6 @@ end
 function U:RefreshEditor()
     if not self.editorControls then return end
     local c,mover=self.editorControls,K.Movers
-    c.smaller:SetShown(mover.selected=="undeadGear")
-    c.larger:SetShown(mover.selected=="undeadGear")
     if self.editorSelected~=mover.selected then
         c.x:ClearFocus();c.y:ClearFocus();self.editorSelected=mover.selected
     end
@@ -1797,20 +1736,22 @@ local function addPowerButton(nav,page)
         icon:SetTexelSnappingBias(.5)
     end
     local function refresh()
-        local color=db.enabled and theme.accent or {.50,.53,.60}
-        if power.hovered then color=db.enabled and {1,.62,.66} or {.80,.82,.86} end
+        local active=db.enabled and not K:SuppressionReason(page.key)
+        local color=active and theme.accent or {.50,.53,.60}
+        if power.hovered then color=active and {1,.62,.66} or {.80,.82,.86} end
         icon:SetVertexColor(color[1],color[2],color[3],1)
     end
     local function tooltip()
         GameTooltip:SetOwner(power,"ANCHOR_RIGHT")
         GameTooltip:AddLine(page.switchLabel)
-        GameTooltip:AddLine(db.enabled and L["已开启"] or L["未开启"],1,1,1)
+        GameTooltip:AddLine(K:SuppressionReason(page.key) or db.enabled and L["已开启"] or L["未开启"],1,1,1)
         GameTooltip:Show()
     end
     power:SetScript("OnEnter",function() power.hovered=true;refresh();tooltip() end)
     power:SetScript("OnLeave",function() power.hovered=false;GameTooltip:Hide();refresh() end)
     power:SetScript("OnClick",function()
         if not K:CanConfigure() then return end
+        if K:SuppressionReason(page.key) then return end
         db.enabled=not db.enabled
         if page.key=="targetDebuffs" then
             module:ApplyAll()
@@ -1845,6 +1786,9 @@ local pages={
         {key="general",name=L["通用药剂选项"],build="BuildPreparationGeneral"},
         {key="potions",name=L["药剂选项"],build="BuildPreparationPotions"},
         {key="custom",name=L["自定义清单"],build="BuildPreparationCustom"}}},
+    {key="targetDebuffs",module="TargetDebuffs",switchLabel=L["启用目标 Debuff 监控"],name=L["目标 Debuff 监控"],description=L["怪物的输出与减伤 Debuff"],tabs={
+        {key="monsters",name=L["怪物 NPC"],build="BuildTargetDebuffMonsters"},
+        {key="icons",name=L["图标设置"],build="BuildTargetDebuffIcons"}}},
     {key="trinkets",group=L["战斗监控"],module="Trinkets",switchLabel=L["启用饰品监控"],name=L["饰品监控"],description=L["可用提示、触发发光与冷却"],tabs={
         {key="monitor",name=L["监控设置"],build="BuildTrinkets"},
         {key="gear",name=L["装备监控"],build="BuildEquipmentMonitor"},
@@ -1857,16 +1801,9 @@ local pages={
         {key="display",name=L["显示设置"],build="BuildThreat"},
         {key="bigColors",name=L["大字颜色"],build="BuildThreatBigColors"},
         {key="smallColors",name=L["小字颜色"],build="BuildThreatSmallColors"}}},
-    {key="totems",module="Totems",switchLabel=L["启用图腾监控"],name=L["图腾监控"],description=L["战斗中的萨满图腾增益"],build="BuildTotems",
+    {key="totems",module="Totems",switchLabel=L["启用图腾增益"],name=L["图腾增益"],description=L["图腾、战斗怒吼与强击光环"],build="BuildTotems",
         searchTerms={"仅缺失时显示","僅缺失時顯示","只显示没吃到的","missing totem","show missing only"}},
-    {key="targetDebuffs",module="TargetDebuffs",switchLabel=L["启用目标 Debuff 监控"],name=L["目标 Debuff 监控"],description=L["怪物的输出与减伤 Debuff"],tabs={
-        {key="monsters",name=L["怪物 NPC"],build="BuildTargetDebuffMonsters"},
-        {key="icons",name=L["图标设置"],build="BuildTargetDebuffIcons"}}},
-    {key="undeadGear",group=L["辅助功能"],module="UndeadGear",switchLabel=L["启用条件装备提醒"],name=L["条件装备提醒"],description=L["目标类型与区域加成"],tabs={
-        {key="general",name=L["通用"],build="BuildGearGeneral"},
-        {key="target",name=L["目标类型"],build="BuildGearTarget"},
-        {key="area",name=L["区域加成"],build="BuildGearArea"}}},
-    {key="convenience",name=L["便捷性设置"],description=L["快速焦点、材料补货与战斗计时"],tabs={
+    {key="convenience",group=L["辅助功能"],name=L["便捷性设置"],description=L["快速焦点、材料补货与战斗计时"],tabs={
         {key="frameFocus",name=L["快速焦点"],build="BuildFrameFocus"},
         {key="reagents",name=L["自动购买施法材料"],build="BuildReagents"},
         {key="combatTimer",name=L["战斗计时"],build="BuildConvenienceCombatTimer"}}},
@@ -1983,7 +1920,7 @@ function U:Select(key,tabKey)
     for _,page in ipairs(pages) do
         if page.key==key then
             self.current=key
-            self.pageTitle:SetText(page.name);self.pageDescription:SetText(page.description)
+            self.pageTitle:SetText(page.name);self.description=page.description
             for name,nav in pairs(self.navigation) do
                 nav.selected=name==key;paintNavigation(nav)
             end
@@ -2042,6 +1979,7 @@ end
 function U:Refresh()
     if self.refreshing then return end
     self.refreshing=true
+    if self.pageDescription then self.pageDescription:SetText(K:SuppressionReason(self.current) or self.description) end
     for _,nav in pairs(self.navigation) do
         if nav.refreshPower then nav.refreshPower() end
     end
