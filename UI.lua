@@ -1232,7 +1232,7 @@ function U:BuildPreparationGeneral(parent)
     buildPreparationDrugChoices(parent,"general",L["通用药剂列在职业材料之后。战士默认勾选有限无敌药水。增强萨使用独立清单。"])
 end
 function U:BuildPreparationPotions(parent)
-    buildPreparationDrugChoices(parent,"potions",L["勾选要备的药剂、食物和涂抹并填写数量，Auctionator 按这份清单计算缺口。武器涂抹按当前武器和天赋选取。武器战和狂暴战默认备沙漠肉丸子、冬泉火酒、猫鼬药剂、强效力量药剂和土狼兴奋剂。其他备选可按需勾选。有法力的坦克可按需勾选黑暗符文与恶魔符文。"])
+    buildPreparationDrugChoices(parent,"potions",L["勾选要备的药剂、食物和涂抹并填写数量，拍卖行采购清单按这份清单计算缺口。武器涂抹按当前武器和天赋选取。武器战和狂暴战默认备沙漠肉丸子、冬泉火酒、猫鼬药剂、强效力量药剂和土狼兴奋剂。其他备选可按需勾选。有法力的坦克可按需勾选黑暗符文与恶魔符文。"])
 end
 function U:UpdatePreparationCustom(parent)
     local M,R=K.Preparation,K.PreparationRules

@@ -4,20 +4,18 @@ K.ReleaseNotes=M
 
 -- Keep the two delivery logs identical to these in-game entries.
 M.notes={
-    zhCN=[=[KZZ 打本工具箱 1.12.91
+    zhCN=[=[KZZ 打本工具箱 1.12.92
 2026-12-29
 
-• 拍卖行旁新增「KZZ 采购清单」，按当前职业和天赋读取已勾选的药剂、食物、武器涂抹和自定义物品，可切换「只看缺货」。
-• 点击物品直接搜索。按数量出售的商品会自动填入缺口，在售不足时按在售数量填写，核对价格后手动购买。
-• 成交后在物品名下显示「已买」和待取信数量。分批购买会累加，取信入包后扣减，按角色保存。已买够但还没取信的项目仍可见。
-• 在「副本材料药剂清单 → 显示设置」可关闭采购清单。]=],
-    enUS=[=[KZZ Raid Toolbox 1.12.91
+• 修复部分拍卖成交漏记的问题。新增系统竞标成功消息识别，与成交事件去重。打开邮箱时可根据买家交易凭证补记遗漏的物品。
+• 采购清单的数量统一靠右显示，移除单独的缺口数字和「已买」文字。背包有 10 件、目标 20 件时显示 10/20，另有 5 件待取时显示 10(+5)/20。
+• 打开拍卖行时取消 Auctionator 购物清单的新增和更新提示，保留点击搜索与数量填写。]=],
+    enUS=[=[KZZ Raid Toolbox 1.12.92
 December 29, 2026
 
-• Added a shopping list beside the Auction House. It follows your current class and spec, including selected consumables, food, weapon coatings and custom items. Switch on Missing only to focus on restocking.
-• Click an item to search. For commodities, the native quantity field uses the shortfall capped at available stock. Review the price and confirm the purchase yourself.
-• The list shows how many units you bought and still need to collect. Purchases accumulate per character and decrease as you collect your mail. Items awaiting collection stay visible even when fully covered.
-• Toggle the panel under Raid Supplies > Display Settings.]=],
+• Fixed missing purchases by recognizing auction win messages and matching them against purchase events. Opening the mailbox can recover purchases from buyer invoices.
+• Shopping list rows now end with a single counter. With 10 in your bags and a target of 20, the counter reads 10/20. With 5 more awaiting collection, it reads 10(+5)/20.
+• Removed the prompts to create or update Auctionator shopping lists when opening the Auction House. Click-to-search and quantity filling remain available.]=],
 }
 
 local function newer(current,previous)

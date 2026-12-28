@@ -3,7 +3,7 @@ local L,prep,stock=K.L,K.Preparation,K.PreparationAuctionator
 local Shop={rows={}}
 K.PreparationShop=Shop
 
--- Match Auctionator's targets: selected consumables and custom items, not class reagents.
+-- Shop for selected consumables and custom items, not class reagents.
 function Shop:Items()
     local items,seen,counts={},{},{}
     for _,entry in ipairs(prep:Entries(false,true)) do
@@ -198,11 +198,10 @@ function Shop:Row(index)
     row:SetHeight(39)
     row.icon=row:CreateTexture(nil,"ARTWORK")
     row.icon:SetSize(29,29);row.icon:SetPoint("LEFT",5,0);row.icon:SetTexCoord(.075,.925,.075,.925)
-    row.label:ClearAllPoints()
-    row.label:SetWidth(121);row.label:SetJustifyH("LEFT");row.label:SetWordWrap(false)
-    row.receipt=label(row,11,41,21,135,{.41,.89,.72})
-    row.count=label(row,12,164,13,55);row.count:SetJustifyH("RIGHT")
-    row.buy=label(row,13,220,12,45);row.buy:SetJustifyH("CENTER")
+    row.count=w.font(row,14)
+    row.count:SetPoint("RIGHT",-10,0);row.count:SetJustifyH("RIGHT");row.count:SetWordWrap(false)
+    row.label:ClearAllPoints();row.label:SetPoint("LEFT",41,0);row.label:SetPoint("RIGHT",row.count,"LEFT",-6,0)
+    row.label:SetJustifyH("LEFT");row.label:SetWordWrap(false)
     row.heading=label(self.child,13,1,0,WIDTH-44,accent)
     row:HookScript("OnEnter",function(b)
         local item=b.item
@@ -258,14 +257,11 @@ function Shop:Refresh(items)
             end
             row:ClearAllPoints();row:SetPoint("TOPLEFT",0,-y);y=y+42
             row.icon:SetTexture(item.icon)
-            row.label:SetPoint("LEFT",41,purchased and 8 or 0)
             row.label:SetText(item.text)
-            row.receipt:SetShown(purchased or false)
-            if purchased then row.receipt:SetText(L["已买 %d · 待取信"]:format(item.mail)) end
-            row.count:SetText((item.bag and item.bag+item.mail or "–").."/"..item.amount)
-            row.buy:SetText(item.need and (item.need>0 and "+"..item.need or L["齐"]) or "…")
-            if item.need==0 then row.buy:SetTextColor(.4,.86,.63)
-            else row.buy:SetTextColor(unpack(accent)) end
+            local pending=purchased and "(+"..item.mail..")" or ""
+            row.count:SetText((item.bag or "–")..pending.."/"..item.amount)
+            if item.need==0 then row.count:SetTextColor(.4,.86,.63)
+            else row.count:SetTextColor(unpack(accent)) end
             row.selected=self.selected==item.id;K.UI.widgets.paint(row);row:Show()
         end
     end
