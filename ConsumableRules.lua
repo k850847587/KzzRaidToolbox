@@ -395,6 +395,15 @@ do
     addGroup(defense);addGroup(zanza)
 end
 
+-- Weapon hands share an order row. Custom items keep their existing rule switch.
+function R:IconOptions(row)
+    if row.setting then return row.setting end
+    local options=K.db.consumables.icons
+    local key=orderKey(row.key)
+    if not options[key] then options[key]={} end
+    return options[key]
+end
+
 function R:SortIcons(rows)
     local pending,sorted={},{}
     for _,row in ipairs(rows) do
@@ -423,7 +432,7 @@ end
 function R:IconOrder()
     local rows={unpack(defaultIcons)}
     for _,entry in ipairs(self:List()) do
-        rows[#rows+1]={key="drug"..entry.id,id=entry.id,title=L["物品 #"]..entry.id}
+        rows[#rows+1]={key="drug"..entry.id,id=entry.id,setting=entry.setting,title=L["物品 #"]..entry.id}
     end
     rows[#rows+1]=manaIcon
     return self:SortIcons(rows)

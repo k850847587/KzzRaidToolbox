@@ -40,16 +40,19 @@ function R:KnownRacial()
     end
 end
 
-function R:HasItem(itemID)
+function R:BagCount(itemID)
     local countItem=C_Item and C_Item.GetItemCount or GetItemCount
-    local count=number(call(countItem,itemID,false,false,false,false))
-    return count~=nil and count>0
+    return number(call(countItem,itemID,false,false,false,false)) or 0
 end
 
-function R:ItemIcon(itemID)
+function R:HasItem(itemID)
+    return self:BagCount(itemID)>0
+end
+
+function R:ItemIcon(itemID,fallback)
     local icon=call(C_Item and C_Item.GetItemIconByID or GetItemIcon,itemID)
     if K.Plain(icon) and (type(icon)=="number" or type(icon)=="string") then return icon end
-    return 134400
+    return fallback or 134400
 end
 
 function R:ThistleTea()
@@ -97,6 +100,17 @@ function R:BombItems()
         end
     end
     return items
+end
+
+function R:BombDisplay(items)
+    local best,count=commonBombs[1],0
+    for _,id in ipairs(items) do
+        if id~=self.sapper.id then
+            local stock=self:BagCount(id)
+            if stock>count then best,count=id,stock end
+        end
+    end
+    return self:ItemIcon(best,self.bomb.icon),count
 end
 
 function R:ReadItemCooldown(itemID)

@@ -6,10 +6,9 @@ local function instance(key,category,label,frameName,timerKey)
 end
 local D=instance("targetDebuffs","output",L["目标 Debuff · 输出"],"KzzRaidToolboxTargetDebuffs","target-debuff-preview")
 local R=instance("targetDebuffMitigation","mitigation",L["目标 Debuff · 减伤"],"KzzRaidToolboxTargetMitigation","target-mitigation-preview")
-local H=instance("targetDebuffPlayers","players",L["目标 Debuff · 敌对玩家"],"KzzRaidToolboxTargetPlayers","target-players-preview")
 D.mitigation=R
-K.TargetDebuffs,K.TargetDebuffMitigation,K.TargetDebuffPlayers=D,R,H
-local instances={D,R,H}
+K.TargetDebuffs,K.TargetDebuffMitigation=D,R
+local instances={D,R}
 local watcher={}
 -- Actual target aura IDs, including the Forever replacement for Curse of Elements.
 P.definitions={
@@ -30,19 +29,9 @@ P.definitions={
     {key="light",category="mitigation",providers={"PALADIN"},name=L["圣光审判"],icon="Spell_Holy_HealingAura",variants={
         {key="light",ids={20185,20344,20345,20346}}}},
 }
-H.definitions={
-    {key="faerie",name=L["精灵之火"],icon="Spell_Nature_FaerieFire",ids={770,778,9749,9907,16857,17390,17391,17392}},
-    {key="protection",name=L["保护祝福"],icon="Spell_Holy_SealOfProtection",ids={1022,5599,10278,442948}},
-    {key="divineShield",name=L["圣盾术"],icon="Spell_Holy_DivineIntervention",ids={642,1020}},
-    {key="freeAction",name=L["自由行动"],icon="INV_Potion_04",ids={6615}},
-    {key="limitedInvulnerability",name=L["有限无敌"],icon="INV_Potion_62",ids={3169}},
-    {key="shieldWall",name=L["盾墙"],icon="Ability_Warrior_ShieldWall",ids={871}},
-    {key="frenziedRegeneration",name=L["狂暴回复"],icon="Ability_BullRush",ids={22842,22895,22896,428708}},
-}
 function P:Config() return K.db[self.key] end
 function P:Enabled() return K.db.targetDebuffs.enabled end
 function R:Enabled() return D:Enabled() and self:Config().enabled end
-function H:Enabled() return self:Config().enabled end
 local function migrate()
     local db,mitigation=K.db.targetDebuffs,K.db.targetDebuffMitigation
     if db.splitGrowthVersion==1 then return end
@@ -88,9 +77,6 @@ function P:SecondsBinding()
 end
 function P:Previewing()
     return not self.inCombat and (not self:Config().locked or self.previewUntil~=nil)
-end
-function H:Previewing()
-    return not self.inCombat and self.previewUntil~=nil
 end
 function D:RefreshProviders()
     local classes,unknown={},false
@@ -156,35 +142,6 @@ function P:RefreshTarget()
     self.eligible=canShow and livingTarget() and call(UnitCanAttack,"player","target")==true
         and call(UnitIsPlayer,"target")==false
 end
-local function rogueClass(token,id)
-    if K.Plain(id) and type(id)=="number" and id>0 then return id==4 end
-    if K.Plain(token) and type(token)=="string" and token~="" then return token=="ROGUE" end
-end
-local function targetIsRogue()
-    local ok,_,class,id=pcall(UnitClass,"target")
-    local rogue=ok and rogueClass(class,id)
-    if ok and rogue~=nil then return rogue end
-    if UnitClassBase then
-        ok,class,id=pcall(UnitClassBase,"target")
-        rogue=ok and rogueClass(class,id)
-        if ok and rogue~=nil then return rogue end
-    end
-    local guid=call(UnitGUID,"target")
-    if type(guid)~="string" or not C_PvP then return false end
-    local score=call(C_PvP.GetScoreInfoByPlayerGuid,guid)
-    local token=type(score)=="table" and call(function() return score.classToken end)
-    return token=="ROGUE"
-end
-function H:RefreshTarget()
-    local player=livingTarget() and call(UnitIsPlayer,"target")==true
-    local hostile=player and (call(UnitIsEnemy,"player","target")==true or call(UnitCanAttack,"player","target")==true)
-    if player and not hostile then
-        local reaction=call(UnitReaction,"target","player")
-        hostile=type(reaction)=="number" and reaction<=3
-    end
-    self.eligible=hostile==true
-    self.rogue=self.eligible and targetIsRogue() or false
-end
 function P:Create()
     -- A solo class can have no icons. Load the template out of combat anyway,
     -- so joining a group during combat can immediately add its supported slots.
@@ -196,10 +153,8 @@ function P:Create()
     local frame=CreateFrame("Frame",self.frameName,UIParent);self.frame=frame
     frame:SetFrameStrata("MEDIUM");frame:Hide()
     self.nativeHost=CreateFrame("Frame",nil,frame);self.nativeHost:SetAllPoints(frame);self.nativeHost:EnableMouse(false)
-    if self~=H then
-        self.drag=K.Movers:Create(frame,self,function() return self:Config() end,self.label,
-            self.frameName.."Mover",function() return not self.inCombat and not InCombatLockdown() end)
-    end
+    self.drag=K.Movers:Create(frame,self,function() return self:Config() end,self.label,
+        self.frameName.."Mover",function() return not self.inCombat and not InCombatLockdown() end)
 end
 function P:Button(def)
     local b=self.buttons[def.key];if b then return b end
@@ -334,7 +289,7 @@ function P:Hide()
     if self.frame then self.frame:Hide() end
 end
 function P:Display(refreshAuras)
-    if not self.active or self==D and H:Previewing() then self:Hide();return end
+    if not self.active then self:Hide();return end
     local preview=self:Previewing()
     if self.previewLayout~=preview then self:Layout() end
     if not (preview or self.eligible and self.ready) or #self.list==0 then self:Hide();return end
@@ -353,148 +308,6 @@ function P:Display(refreshAuras)
     end
     self.frame:Show();self.drag:Update(preview and not self:Config().locked)
 end
-local growthCorner={RIGHT="TOPLEFT",LEFT="TOPRIGHT",UP="BOTTOMLEFT",DOWN="TOPLEFT"}
-function H:Anchor()
-    local db=D:Config()
-    local point,relative=db.point or "CENTER",db.relative or "CENTER"
-    local x,y=K.Number(db.x,0),K.Number(db.y,0)
-    local oldPoint,parent,oldRelative,oldX,oldY=self.frame:GetPoint()
-    if oldPoint==point and parent==UIParent and oldRelative==relative and oldX==x and oldY==y then return end
-    self.frame:ClearAllPoints();self.frame:SetPoint(point,UIParent,relative,x,y)
-end
-function H:ReadDefense(def)
-    local read=C_UnitAuras and C_UnitAuras.GetUnitAuraBySpellID
-    if not read then return end
-    local secrecy=C_Secrets and C_Secrets.ShouldSpellAuraBeSecret
-    -- Native exact-identity filters reject most helpful auras on hostile units.
-    for _,id in ipairs(def.ids) do
-        if not secrecy or call(secrecy,id)==false then
-            local aura=call(read,"target",id)
-            if type(aura)=="table" and (not canaccesstable or canaccesstable(aura))
-                and K.Plain(aura.isHelpful) and aura.isHelpful==true then return aura end
-        end
-    end
-end
-function H:PaintDefense(button,def,aura,index,preview)
-    if not preview and not aura then
-        if button.binding then button.binding:SetEnabled(false) end
-        button:Hide();return
-    end
-    if button.index~=index then
-        button:ClearAllPoints()
-        local point=self.flowPoint
-        button:SetPoint(point,self.frame,point,index*self.stepX,index*self.stepY)
-        button.index=index
-    end
-    local icon=aura and K.Number(aura.icon)
-    button.texture:SetTexture(icon or "Interface\\Icons\\"..def.icon)
-    local instanceID=aura and K.Number(aura.auraInstanceID)
-    local duration=instanceID and call(C_UnitAuras.GetAuraDuration,"target",instanceID)
-    if duration and not button.binding then
-        local ok,binding=pcall(function()
-            local textBinding=C_DurationUtil.CreateDurationTextBinding()
-            textBinding:Assign(self:SecondsBinding());textBinding:SetFontString(button.time)
-            return textBinding
-        end)
-        if ok then button.binding=binding end
-    end
-    if duration and button.binding then
-        button.binding:SetDuration(duration);button.binding:SetEnabled(true)
-    else
-        if button.binding then button.binding:SetEnabled(false) end
-        button.time:SetText(preview and "8" or "")
-    end
-    button:Show()
-end
-function H:PrepareFaerie()
-    if self.faerieReady then return end
-    local ok,err=pcall(function()
-        local container=self.faerieContainer
-        if not container then
-            container=createAuraContainer(self.nativeHost);self.faerieContainer=container
-            container:SetAllPoints(self.nativeHost);container:SetFrameLevel(self.frame:GetFrameLevel()+17)
-        end
-        if not container:GetAuraSlotFrame("rogueFaerie") then
-            local ids={}
-            for _,id in ipairs(self.definitions[1].ids) do ids[id]=true end
-            container:AddAuraSlot("rogueFaerie","HARMFUL",{
-                candidateFilters={includeSpellIDs=ids},initializeFrame=function(aura)
-                    aura:SetAllPoints(self.faerieFrame);self:DecorateAura(aura)
-                end,
-            })
-        end
-        container:SetUnit("target")
-    end)
-    self.faerieReady=ok;self.faerieError=not ok and K.Text(err) or nil
-end
-function H:Layout()
-    self:Create()
-    local common=K.db.targetDebuffs;local growth=common.growth
-    local size=math.floor(K.Clamp(common.size,16,100)+.5);local gap=K.Clamp(common.spacing,0,30)
-    local fontSize=K.Clamp(common.fontSize,8,40);local scale=fontSize/14
-    local vertical=growth=="UP" or growth=="DOWN"
-    local step=size+gap
-    self.flowPoint=growthCorner[growth] or "TOPLEFT"
-    self.stepX=vertical and 0 or (growth=="LEFT" and -step or step)
-    self.stepY=vertical and (growth=="UP" and step or -step) or 0
-    self.nativeHost:SetScale(scale)
-    self.frame:SetSize(size,size);self:Anchor()
-
-    if not self.faerieFrame then
-        self.faerieFrame=CreateFrame("Frame",nil,self.frame)
-        local texture=iconTexture(self.faerieFrame)
-        texture:SetTexture("Interface\\Icons\\"..self.definitions[1].icon);texture:SetDesaturated(true)
-        self.faerieUnknown=seconds(self.faerieFrame);self.faerieUnknown:SetText("?")
-        self.defenseFrames={}
-        for i=2,#self.definitions do
-            local button=CreateFrame("Frame",nil,self.frame)
-            button.texture=iconTexture(button);button.time=seconds(button)
-            self.defenseFrames[i]=button
-        end
-    end
-    local point=self.flowPoint
-    self.faerieFrame:SetSize(size,size);self.faerieFrame:ClearAllPoints()
-    self.faerieFrame:SetPoint(point,self.frame,point)
-    self.faerieUnknown:SetFont(GameFontNormal:GetFont(),fontSize,"THICKOUTLINE")
-    for _,button in pairs(self.defenseFrames) do
-        button:SetSize(size,size);button.index=nil
-        button.time:SetFont(GameFontNormal:GetFont(),fontSize,"THICKOUTLINE")
-    end
-    if not InCombatLockdown() then self:PrepareFaerie() end
-end
-function H:SetFaerieEnabled(enabled,refreshAuras)
-    if not self.faerieContainer then return end
-    if self.faerieEnabled~=enabled then
-        if pcall(self.faerieContainer.SetEnabled,self.faerieContainer,enabled) then self.faerieEnabled=enabled end
-    elseif enabled and refreshAuras then
-        call(self.faerieContainer.UpdateAllAuras,self.faerieContainer)
-    end
-end
-function H:Hide()
-    self:SetFaerieEnabled(false)
-    if self.defenseFrames then
-        for _,button in pairs(self.defenseFrames) do self:PaintDefense(button) end
-    end
-    P.Hide(self)
-end
-function H:Display(refreshAuras)
-    if not self.active or not self.faerieFrame or K.Movers.editing then self:Hide();return end
-    local preview=self:Previewing()
-    local live=not preview and not (D.active and D:Previewing()) and self.eligible==true
-    local showFaerie=live and self.rogue==true
-    local index=(preview or showFaerie) and 1 or 0
-    self:Anchor()
-    self.faerieFrame:SetShown(preview or showFaerie)
-    self:SetFaerieEnabled(showFaerie and self.faerieReady==true,refreshAuras)
-    self.faerieUnknown:SetShown(showFaerie and not self.faerieEnabled)
-    for i=2,#self.definitions do
-        local def=self.definitions[i]
-        local aura=live and self:ReadDefense(def)
-        self:PaintDefense(self.defenseFrames[i],def,aura,index,preview)
-        if aura or preview then index=index+1 end
-    end
-    self.frame:SetShown(index>0)
-end
 local function refreshTargetDisplays()
     for _,owner in ipairs(instances) do
         if owner.listening then
@@ -507,10 +320,9 @@ local profileEvents={PLAYER_TALENT_UPDATE=true,ACTIVE_TALENT_GROUP_CHANGED=true,
     PLAYER_SPECIALIZATION_CHANGED=true,TRAIT_CONFIG_UPDATED=true,ACTIVE_COMBAT_CONFIG_CHANGED=true}
 function P:Listen(active)
     self.listening=active
-    local wanted=D.listening or R.listening or H.listening or false
-    local playerAuras=H.listening==true
-    if watcher.active==wanted and watcher.playerAuras==playerAuras then self.events=watcher.frame;return end
-    watcher.active,watcher.playerAuras=wanted,playerAuras
+    local wanted=D.listening or R.listening or false
+    if watcher.active==wanted then self.events=watcher.frame;return end
+    watcher.active=wanted
     if not watcher.frame then
         if not wanted then return end
         watcher.frame=CreateFrame("Frame")
@@ -524,14 +336,6 @@ function P:Listen(active)
                     -- Target data can arrive after the target-change event.
                     K:After("target-debuff-refresh",.05,refreshTargetDisplays)
                 end
-                return
-            end
-            if event=="UNIT_AURA" then
-                if H.listening and K.Plain(unit) and unit=="target" then H:Display() end
-                return
-            end
-            if event=="UPDATE_BATTLEFIELD_SCORE" or event=="ADDON_RESTRICTION_STATE_CHANGED" then
-                if H.listening then H:RefreshTarget();H:Display() end
                 return
             end
             if event=="GROUP_ROSTER_UPDATE" then
@@ -582,11 +386,6 @@ function P:Listen(active)
             events:RegisterEvent(event)
         end
         for event in pairs(profileEvents) do pcall(events.RegisterEvent,events,event) end
-        if playerAuras then
-            pcall(events.RegisterEvent,events,"UPDATE_BATTLEFIELD_SCORE")
-            pcall(events.RegisterEvent,events,"ADDON_RESTRICTION_STATE_CHANGED")
-            events:RegisterUnitEvent("UNIT_AURA","target")
-        end
         for _,event in ipairs({"UNIT_FACTION","UNIT_FLAGS","UNIT_NAME_UPDATE"}) do events:RegisterUnitEvent(event,"target") end
     else
         K:CancelAfter("target-debuff-refresh")
@@ -636,16 +435,11 @@ end
 function D:PreviewAll()
     if InCombatLockdown() then return end
     for _,owner in ipairs(instances) do owner.previewUntil=nil;K:CancelAfter(owner.timerKey) end
-    H:RefreshTarget()
-    if H:Enabled() and (H.eligible or not D:Enabled()) then
-        H:Preview()
-    elseif D:Enabled() then
+    if D:Enabled() then
         D:Preview();R:Preview()
-    else K:Print(L["请先启用一个目标监控选项。"]) end
+    else K:Print(L["请先启用目标 Debuff 监控。"]) end
 end
 function D:ResetAll()
-    D:ResetPosition();R:ResetPosition();H:Apply()
+    D:ResetPosition();R:ResetPosition()
 end
-K:RegisterModule("TargetDebuffs",function()
-    K:Subscribe("UI_EDITOR",H,function() if K.Movers.editing then H:Hide() end end)
-end,function() D:ApplyAll() end)
+K:RegisterModule("TargetDebuffs",nil,function() D:ApplyAll() end)

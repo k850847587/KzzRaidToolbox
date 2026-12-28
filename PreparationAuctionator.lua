@@ -90,7 +90,7 @@ local function sameItems(first,second)
 end
 
 function A:Eligible()
-    return K:CanConfigure() and K.db.preparation.enabled and K.Number(UnitLevel("player"),0)>=55
+    return K:CanConfigure() and K.db.preparation.enabled and K.Number(UnitLevel("player"),0)>=60
 end
 
 function A:Available()

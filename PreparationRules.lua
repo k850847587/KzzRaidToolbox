@@ -201,15 +201,22 @@ local regionalFlasks={
     tank={274273,274275},
 }
 
+local invulnerability={id=3387,name=L["有限无敌药水"],kind=L["通用药剂"],level=45,amount=5,note=L["免疫物理攻击 6 秒"]}
 local generalPotions={
-    {id=3387,name=L["有限无敌药水"],kind=L["通用药剂"],level=45,amount=5,note=L["免疫物理攻击 6 秒"]},
+    invulnerability,
     {id=5634,name=L["自由行动药剂"],kind=L["通用药剂"],level=20,amount=5,note=L["免疫昏迷和移动限制 30 秒"]},
     {id=12217,name=L["龙息红椒"],kind=L["通用药剂"],level=25,amount=20,note=L["近战命中有几率喷吐火焰，持续 10 分钟"]},
 }
-function R:GeneralDefs(level)
+local warriorInvulnerability=K.Copy(invulnerability)
+warriorInvulnerability.settingKey="warrior"
+warriorInvulnerability.recommended=true
+function R:GeneralDefs(level,profile)
     local rows={}
     for _,def in ipairs(generalPotions) do
-        if level>=def.level then rows[#rows+1]=def end
+        if not level or level>=def.level then
+            if def==invulnerability and profile and profile.class=="WARRIOR" then def=warriorInvulnerability end
+            rows[#rows+1]=def
+        end
     end
     return rows
 end
@@ -242,6 +249,14 @@ local slaying={
 -- Feral forms change the displayed resource without removing the class mana pool.
 local manaClasses={DRUID=true,HUNTER=true,MAGE=true,PALADIN=true,PRIEST=true,SHAMAN=true,WARLOCK=true}
 local sapper={id=10646,name=L["地精工兵炸药"],kind=L["工程"],amount=5,note=L["使用需要工程学 205"]}
+function R:BurstPotion(profile,role)
+    if not profile then return end
+    local class=profile.class
+    if class=="WARRIOR" or (class=="DRUID" and profile.tree==2) then return ragePotion end
+    if K.ConsumableRules:IsTank(profile) then return burstPotions.physical end
+    return burstPotions[role or self:Role(profile)]
+end
+
 function R:DrugDefs(profile,role,level,weapons,engineering)
     local rows,seen={},{}
     local class=profile and profile.class
@@ -297,8 +312,7 @@ function R:DrugDefs(profile,role,level,weapons,engineering)
     for _,def in ipairs(self:WeaponDrugs(profile,level,weapons)) do add(def) end
     if manaClasses[class] then add(manaPotion) end
     add(healthPotion);add(vigorPotion)
-    local burst=burstPotions[tank and "physical" or role]
-    if (tank or role=="physical") and (class=="WARRIOR" or feral) then burst=ragePotion end
+    local burst=self:BurstPotion(profile,role)
     if burst then add(burst) end
     if tank then add(stoneShield) end
     add(healthstone)

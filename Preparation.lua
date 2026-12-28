@@ -71,8 +71,8 @@ function M:DrugDefs()
     end
     return self.drugDefs or {}
 end
-function M:GeneralDefs()
-    return K.PreparationRules:GeneralDefs(number(call(UnitLevel,"player")) or 0)
+function M:GeneralDefs(profile)
+    return K.PreparationRules:GeneralDefs(number(call(UnitLevel,"player")) or 0,profile)
 end
 local capitals={
     ["奥格瑞玛"]=true,["幽暗城"]=true,["雷霆崖"]=true,["暴风城"]=true,["铁炉堡"]=true,["达纳苏斯"]=true,
@@ -83,7 +83,7 @@ local capitals={
 function M:Scope()
     if not self.active or InCombatLockdown() then return false end
     local level=number(call(UnitLevel,"player"))
-    if not level or level<55 then return false end
+    if not level or level<60 then return false end
     local zone=call(GetRealZoneText)
     if not K.Plain(zone) then return false end
     if type(zone)~="string" or zone=="" then zone=call(GetZoneText) end
@@ -157,7 +157,7 @@ function M:Entries(preview,auctionTargets)
     if shown==0 and not waived then note(class and L["无已选职业材料"] or L["职业待识别"]) end
     shown=0
     local generalKey=R:GeneralKey(profile)
-    for _,def in ipairs(self:GeneralDefs()) do
+    for _,def in ipairs(self:GeneralDefs(profile)) do
         if add(def,R:Setting("general",generalKey,def),shown+1,shown==0 and def.kind) then shown=shown+1 end
     end
     local category

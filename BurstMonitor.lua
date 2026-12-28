@@ -24,6 +24,14 @@ function M:Button(key)
         cd:SetScript("OnCooldownDone",function() if M.active and not M.painting and button:IsShown() then M:Queue() end end)
     end
     button.cooldown=cd
+    -- Keep stock visible when the cooldown widget hides at zero.
+    local overlay=CreateFrame("Frame",nil,button)
+    overlay:SetAllPoints(button);overlay:SetFrameLevel(cd:GetFrameLevel()+1)
+    overlay:EnableMouse(false)
+    local count=overlay:CreateFontString(nil,"OVERLAY","GameFontNormal")
+    count:SetPoint("BOTTOMRIGHT",button,"BOTTOMRIGHT",-1,1)
+    count:SetJustifyH("RIGHT");count:SetTextColor(1,1,1)
+    button.count=count
     self.buttons[key]=button
     return button
 end
@@ -43,6 +51,10 @@ function M:Layout(visible,previewing)
     local shown={}
     for _,button in ipairs(visible) do
         local position=positions[button.key]
+        if button.countSize~=size then
+            button.count:SetFont(GameFontNormal:GetFont(),K.Clamp(math.floor(size*.34),9,18),"THICKOUTLINE")
+            button.countSize=size
+        end
         button:SetSize(size,size);button:ClearAllPoints()
         button:SetPoint("BOTTOMLEFT",self.frame,"BOTTOMLEFT",position.x,position.y)
         button:Show();shown[button]=true
@@ -88,8 +100,14 @@ function M:Sync()
     end
     self.racial=racial
     self.items=R:PotionItems(true)
+    if not InCombatLockdown() then
+        self.potion=K.PreparationRules:BurstPotion(K.CharacterStats:GetProfile())
+    end
+    self.potionIcon=self.potion and R:ItemIcon(self.potion.id,R.potion.icon) or R.potion.icon
+    self.potionCount=self.potion and R:BagCount(self.potion.id) or 0
     if #self.items==0 then self.itemEnds.potion=nil end
     self.thistleTea=R:ThistleTea()
+    self.teaCount=self.thistleTea and R:BagCount(self.thistleTea.id)
     if not self.thistleTea then self.itemEnds.thistleTea=nil end
     self.engineering=K:EngineeringRank()>=200
     if not self.engineering then
@@ -98,6 +116,8 @@ function M:Sync()
         return
     end
     self.bombItems=R:BombItems()
+    self.bombIcon,self.bombCount=R:BombDisplay(self.bombItems)
+    self.sapperCount=R:BagCount(R.sapper.id)
     local tracked,seen={},{}
     for _,id in ipairs(self.bombItems) do tracked[#tracked+1]=id;seen[id]=true end
     -- An unusual explosive can leave the bag while its observed cooldown is still running.
@@ -107,7 +127,7 @@ function M:Sync()
     self.lastBombItems=tracked
 end
 
-function M:PaintItem(key,icon,start,duration,now)
+function M:PaintItem(key,icon,start,duration,now,count)
     local cooling=start and start>0 and duration>1.5 and start+duration>now
     local ends=self.itemEnds[key]
     if cooling then ends=start+duration
@@ -116,6 +136,7 @@ function M:PaintItem(key,icon,start,duration,now)
 
     local button=self:Button(key)
     button.texture:SetTexture(icon)
+    button.count:SetText(count or 0)
     if cooling then button.cooldown:SetCooldown(start,duration)
     elseif not ends then button.cooldown:SetCooldown(0,0) end
     button.texture:SetDesaturated(ends~=nil or start==nil)
@@ -143,20 +164,20 @@ function M:Refresh()
 
     if #self.items>0 then
         local start,duration=R:ReadPotionCooldown(self.items,now)
-        visible[#visible+1]=self:PaintItem("potion",R.potion.icon,start,duration,now)
+        visible[#visible+1]=self:PaintItem("potion",self.potionIcon,start,duration,now,self.potionCount)
     end
 
     local tea=self.thistleTea
     if tea then
         local start,duration,enabled=R:ReadItemCooldown(tea.id)
         if not enabled then start,duration=nil,nil end
-        visible[#visible+1]=self:PaintItem("thistleTea",R:ItemIcon(tea.id),start,duration,now)
+        visible[#visible+1]=self:PaintItem("thistleTea",R:ItemIcon(tea.id),start,duration,now,self.teaCount)
     end
 
     if self.engineering then
         local start,duration,enabled=R:ReadItemCooldown(R.sapper.id)
         if not enabled then start,duration=nil,nil end
-        visible[#visible+1]=self:PaintItem("sapper",R.sapper.icon,start,duration,now)
+        visible[#visible+1]=self:PaintItem("sapper",R.sapper.icon,start,duration,now,self.sapperCount)
 
         local bombStart,bombDuration=R:ReadItemGroupCooldown(self.lastBombItems,now)
         local bombEnds=self.itemEnds.bomb
@@ -164,7 +185,7 @@ function M:Refresh()
         if bombStart and bombEnds and bombEnds>now and bombStart+bombDuration<bombEnds then
             bombStart,bombDuration=nil,nil
         end
-        visible[#visible+1]=self:PaintItem("bomb",R.bomb.icon,bombStart,bombDuration,now)
+        visible[#visible+1]=self:PaintItem("bomb",self.bombIcon,bombStart,bombDuration,now,self.bombCount)
         if not self.itemEnds.bomb then self.lastBombItems=self.bombItems end
     end
 
@@ -190,15 +211,17 @@ function M:Queue(sync)
 end
 
 function M:Samples()
+    local potion=K.PreparationRules:BurstPotion(K.CharacterStats:GetProfile())
     local samples={{key="racial",icon=(self.racial or R.racials[1]).icon},
-        {key="potion",icon=R.potion.icon,text="42",desaturated=true}}
+        {key="potion",icon=potion and R:ItemIcon(potion.id,R.potion.icon) or R.potion.icon,count=potion and R:BagCount(potion.id) or 0,text="42",desaturated=true}}
     local tea=R:ThistleTea()
     if tea then
-        samples[#samples+1]={key="thistleTea",icon=R:ItemIcon(tea.id),text="42",desaturated=true}
+        samples[#samples+1]={key="thistleTea",icon=R:ItemIcon(tea.id),count=R:BagCount(tea.id),text="42",desaturated=true}
     end
     if K:EngineeringRank()>=200 then
-        samples[#samples+1]={key="sapper",icon=R.sapper.icon,text="42",desaturated=true}
-        samples[#samples+1]={key="bomb",icon=R.bomb.icon,text="42",desaturated=true}
+        local icon,count=R:BombDisplay(R:BombItems())
+        samples[#samples+1]={key="sapper",icon=R.sapper.icon,count=R:BagCount(R.sapper.id),text="42",desaturated=true}
+        samples[#samples+1]={key="bomb",icon=icon,count=count,text="42",desaturated=true}
     end
     return samples
 end
@@ -223,6 +246,7 @@ function M:Preview()
     for _,sample in ipairs(self:Samples()) do
         local button=self:Button("preview-"..sample.key)
         button.texture:SetTexture(sample.icon);button.texture:SetDesaturated(sample.desaturated==true)
+        button.count:SetText(sample.count or "")
         if sample.desaturated then button.cooldown:SetCooldown(GetTime(),42) end
         visible[#visible+1]=button
     end
@@ -259,6 +283,10 @@ function M:Listen(mode)
         self.events:RegisterEvent(event)
     end
     if mode=="active" then
+        for _,event in ipairs({"PLAYER_TALENT_UPDATE","ACTIVE_TALENT_GROUP_CHANGED","PLAYER_SPECIALIZATION_CHANGED",
+            "CHARACTER_POINTS_CHANGED","TRAIT_CONFIG_UPDATED","ACTIVE_COMBAT_CONFIG_CHANGED"}) do
+            pcall(self.events.RegisterEvent,self.events,event)
+        end
         for _,event in ipairs({"SPELLS_CHANGED","PLAYER_LEVEL_UP","SKILL_LINES_CHANGED","BAG_UPDATE_DELAYED",
             "SPELL_UPDATE_COOLDOWN","BAG_UPDATE_COOLDOWN"}) do
             self.events:RegisterEvent(event)

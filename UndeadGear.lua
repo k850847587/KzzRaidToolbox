@@ -5,7 +5,7 @@ K.UndeadGear = M
 
 function M:Enabled()
     local db=K.db.undeadGear
-    return db.area or db.target and (db.warn or db.suggest)
+    return db.enabled and (db.area or db.target and (db.warn or db.suggest))
 end
 
 local refreshKey = "undead-gear-reminder"
@@ -502,7 +502,7 @@ function M:WatchBiome()
 end
 
 function M:UpdateScope()
-    local scope=self:EligibleScene()
+    local scope=K.db.undeadGear.enabled and self:EligibleScene() or nil
     if self.scope~=scope then
         self:Pause()
         self.scope=scope

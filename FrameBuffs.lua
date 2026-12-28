@@ -473,10 +473,33 @@ function F:Event(event,unit)
         end
     else self.retries=0;self:Queue(nil,true) end
 end
+-- EUI can customize party indicators independently from the raid profile.
+function F:AvoidEUI()
+    local frames=_G.EllesmereUIRaidFrames
+    local profile=K:EllesmereActive() and frames and frames.db and frames.db.profile
+    if not profile then return false end
+    local sync=profile.partySyncSections
+    if profile.showMissingBuffs~=false then return true end
+    return sync and sync.indicators==false and profile.party_showMissingBuffs==true or false
+end
+function F:SyncEUI()
+    if self.avoiding~=self:AvoidEUI() then
+        self:Apply()
+        K:Signal("SETTINGS")
+    end
+end
 function F:Apply()
+    local frames=_G.EllesmereUIRaidFrames
+    if frames and not self.euiHooked and type(frames.UpdateAllFrames)=="function" then
+        self.euiHooked=true
+        hooksecurefunc(frames,"UpdateAllFrames",function()
+            K:After("frame-buffs-eui",.1,function() F:SyncEUI() end)
+        end)
+    end
+    self.avoiding=self:AvoidEUI()
     local preview=self.previewUntil
     self:CancelWork()
-    if K:EllesmereActive() or not K.db.frameBuffs.enabled then
+    if self.avoiding or not K.db.frameBuffs.enabled then
         self:HideAll();self.active=false;self.paused=false;self:UnbindLibrary();self:Listen();return
     end
     self.active=true
@@ -491,7 +514,7 @@ function F:Apply()
     end
 end
 function F:Preview()
-    if K:EllesmereActive() or suspended() then return end
+    if self:AvoidEUI() or suspended() then return end
     if not K.db.frameBuffs.enabled then K:Print(L["请先启用 Buff 团队框架。"]);return end
     self:Apply()
     if not self.active or not self.grouped then K:Print(L["请在队伍／团队框架可见时预览。"]);return end
@@ -501,7 +524,7 @@ end
 K:RegisterModule("FrameBuffs",function()
     K:Subscribe("TRAVEL",F,function() F:Apply() end)
     K:On("ADDON_LOADED",F,function(_,name)
-        if name=="EllesmereUI" then F:Apply();K:Signal("SETTINGS") end
+        if name=="EllesmereUIRaidFrames" then F:Apply();K:Signal("SETTINGS") end
     end)
 end,function() F:Apply() end)
 

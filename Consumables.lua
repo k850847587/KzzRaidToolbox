@@ -660,6 +660,16 @@ function M:Schedule()
         M:Schedule()
     end) end
 end
+local function hasStock(row)
+    if row.choices then
+        for _,choice in pairs(row.choices) do
+            if choice.spell or (choice.count or 0)>0 then return true end
+        end
+        return false
+    end
+    return M:Count(row.id)>0
+end
+
 function M:Refresh()
     if not self.active or combat() then return end
     local mode,area,zone,weapons,plan=self:ScopeMode()
@@ -681,7 +691,7 @@ function M:Refresh()
                 if entry.setting.enabled~=false and not presetBuffs[entry.buffID] then
                     local info=self:Item(entry.id)
                     self:Count(entry.id)
-                    rows[#rows+1]={key="drug"..entry.id,id=entry.id,buffID=entry.buffID,name=info.name,icon=info.icon}
+                    rows[#rows+1]={key="drug"..entry.id,id=entry.id,setting=entry.setting,buffID=entry.buffID,name=info.name,icon=info.icon}
                 end
             end
         end
@@ -691,7 +701,9 @@ function M:Refresh()
     local coveredAttribute,fallbackCoveredAttribute
     for _,row in ipairs(rows) do
         local group=row.group
-        if not (group and group.attribute and group.attribute==coveredAttribute) then
+        local options=R:IconOptions(row)
+        if options.enabled~=false and (not options.bagOnly or hasStock(row))
+            and not (group and group.attribute and group.attribute==coveredAttribute) then
             local state=row.slot and self:WeaponState(row,bySlot) or self:DrugState(row)
             -- Crit groups are listed before their complementary attribute groups.
             if group and group.setsRoute then
@@ -892,12 +904,12 @@ function M:Samples()
     for _,row in ipairs(self.candidates or {}) do
         local weapon=row.slot and db.weapons
         local potion=not row.slot and db.potions and (not row.variants or not self.inventoryDirty)
-        if self.states[row.key] and (weapon or potion) then
+        if self.states[row.key] and (weapon or potion) and R:IconOptions(row).enabled~=false then
             rows[#rows+1]={key=row.key,id=row.id,slot=row.slot,imbue=row.imbue,name=row.name,icon=row.icon,choices={}}
             if row.variants then hasPresets=true end
         end
     end
-    if #rows==0 and db.weapons then
+    if #rows==0 and db.weapons and R:IconOptions({key="weapons"}).enabled~=false then
         local plan=R:WeaponButtonPlan(self:TalentProfile())
         rows[#rows+1]={key="weapon16",name=L["武器涂抹预览"],slot=16,imbue=plan and plan.spells~=nil,
             icon="Interface\\Icons\\INV_Staff_13",choices={}}
@@ -911,7 +923,7 @@ function M:Samples()
             local id=defaults and defaults[group.key] or group.ids[1]
             local def=R.buffItems[id]
             if group.setsRoute then coveredAttribute=def.covers end
-            if not group.attribute or group.attribute~=coveredAttribute then
+            if R:IconOptions({key="preset-"..group.key}).enabled~=false and (not group.attribute or group.attribute~=coveredAttribute) then
                 rows[#rows+1]={key="preset-"..group.key,name=def.name,icon=def.icon}
             end
         end

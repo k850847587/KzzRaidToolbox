@@ -1,7 +1,7 @@
 local addonName,K=...
 local L = K.L
 _G.KzzRaidToolbox=K
-K.name,K.version=addonName,"1.12.85"
+K.name,K.version=addonName,"1.12.86"
 K.teamBuffMaxPerLine=10
 K.theme={accent={233/255,99/255,115/255,1},hex="e96373"}
 K.icon="Interface\\AddOns\\KzzRaidToolbox\\Media\\KzzIcon.tga"
@@ -15,14 +15,13 @@ K.defaults={schema=1,minimap={shown=true,angle=245},window={},editor={texture="S
         point="LEFT",relative="CENTER",x=-335,y=170},
     frameBuffs={enabled=true,size=19},
     frameFocus={enabled=true},
-    undeadGear={target=true,suggest=true,warn=true,area=false,outputOnly=true,fontSize=16,point="CENTER",relative="CENTER",x=0,y=150,locked=true,
+    undeadGear={enabled=true,target=true,suggest=true,warn=true,area=false,outputOnly=true,fontSize=16,point="CENTER",relative="CENTER",x=0,y=150,locked=true,
         areas={outdoor=false,party=true,raid=true,pvp=false}},
     consumables={enabled=true,showInCombat=false,weapons=true,potions=true,locked=true,size=31,fontSize=11,spacing=4,growth="RIGHT",
-        areas={outdoor=false,party=true,raid=true,pvp=false},custom={},order={},splitRows=false,maxPerRow=4,rowGrowth="DOWN",point="LEFT",relative="CENTER",x=-377,y=72},
+        areas={outdoor=false,party=true,raid=true,pvp=false},custom={},order={},icons={},splitRows=false,maxPerRow=4,rowGrowth="DOWN",point="LEFT",relative="CENTER",x=-377,y=72},
     targetDebuffs={enabled=true,combatOnly=true,showAll=false,locked=true,size=31,fontSize=10,spacing=3,growth="RIGHT",
         selected={armor=true,faerie=true,demoralizing=true,wisdom=true},point="LEFT",relative="CENTER",x=-420,y=54},
     targetDebuffMitigation={enabled=true,locked=true,growth="RIGHT",point="LEFT",relative="CENTER",x=-420,y=20},
-    targetDebuffPlayers={enabled=true},
     totems={enabled=true,missingOnly=false,locked=true,size=31,spacing=4,growth="RIGHT",
         point="CENTER",relative="CENTER",x=0,y=-160},
     preparation={auctionListNames={},enabled=true,collapsed=false,locked=true,fontSize=14,columns=2,columnGap=24,showMaterials=true,

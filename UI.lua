@@ -387,11 +387,18 @@ function U:BuildFrameFocus(parent)
 end
 function U:BuildFrameBuffs(parent)
     local toggle=self:Check(parent,L["启用 Buff 团队框架"],function()
-        return not K:EllesmereActive() and K.db.frameBuffs.enabled
+        return not K.FrameBuffs:AvoidEUI() and K.db.frameBuffs.enabled
     end,function(v)
-        if not K:EllesmereActive() then K.db.frameBuffs.enabled=v;K.FrameBuffs:Apply() end
-    end,L["启用 EllesmereUI 时暂停。战士／盗贼不提示智力、精神，猎人不提示精神。"])
-    self.refreshers[#self.refreshers+1]=function() enabled(toggle,not K:EllesmereActive()) end
+        if not K.FrameBuffs:AvoidEUI() then K.db.frameBuffs.enabled=v;K.FrameBuffs:Apply() end
+    end,L["战士／盗贼不提示智力、精神，猎人不提示精神。"])
+    local status=self:Paragraph(parent,"",40)
+    self.refreshers[#self.refreshers+1]=function()
+        K.FrameBuffs:SyncEUI()
+        local avoid=K.FrameBuffs:AvoidEUI()
+        enabled(toggle,not avoid)
+        status:SetText(avoid and L["EUI 团队框架已开启缺失增益提示。工具箱已自动避让，关闭 EUI 的缺失增益提示后可恢复。"]
+            or L["未检测到 EUI 团队框架的缺失增益提示，可使用工具箱的 Buff 团队框架。"])
+    end
     self:Paragraph(parent,L["小德监控爪子，并检查坦克职责队友的荆棘术；法师监控智力，牧师监控耐力和精神。缺少时在框体中央显示发光图标，有 Buff 隐藏，战斗或乘坐飞行点时暂停。"])
     self:Range(parent,L["图标大小"],function() return K.db.frameBuffs.size end,
         function(v) K.db.frameBuffs.size=v;K.FrameBuffs:Apply() end,10,60)
@@ -400,7 +407,7 @@ function U:BuildFrameBuffs(parent)
     local refresh=button(parent,L["刷新框架"],160,function() K.FrameBuffs:Apply() end)
     refresh:SetPoint("TOPLEFT",12,-parent.cursor);parent.cursor=parent.cursor+46
     self.refreshers[#self.refreshers+1]=function()
-        local active=not K:EllesmereActive()
+        local active=not K.FrameBuffs:AvoidEUI()
         enabled(preview,active);enabled(refresh,active)
     end
 end
@@ -684,7 +691,7 @@ function U:BuildConsumables(parent)
         function(v) db.showInCombat=v;M:Apply() end)
     self:Check(parent,L["显示武器涂抹"],function() return db.weapons end,function(v) db.weapons=v;M:Apply() end)
     self:Check(parent,L["显示药剂 Buff"],function() return db.potions end,function(v) db.potions=v;M:Apply() end)
-    self:Paragraph(parent,L["食物、合剂和药剂按天赋显示，缺货时标记「缺」。赞扎与诅咒之地、近战天赋的龙息红椒仅在背包有对应物品或 Buff 生效时显示。防战左键力量食物，熊德左键敏捷食物，右键都用耐力食物。图标跟随场景开关。"])
+    self:Paragraph(parent,L["食物、合剂和药剂按天赋和场景显示。可在「图标排序」单独隐藏图标或设置背包有货才显示。防战左键力量食物，熊德左键敏捷食物，右键都用耐力食物。"])
     self:Paragraph(parent,L["战斗中保留进战前的按钮和左右键绑定。点击可使用允许在战斗中使用的物品，脱战后重新选择背包物品。"])
     self:Paragraph(parent,L["合剂图标显示当前实际生效的合剂和剩余时间。猫德在海加尔山、海加尔峰和深穴内优先使用自然侵攻合剂，其次精炼智慧合剂。"])
     self:Paragraph(parent,L["武器涂抹按优先级顺延。左键用第一种，右键用第二种，只有一种时两键相同。所有猎人优先用最高等级的可用法力油，增强萨优先风怒武器，之后和其他物理职业一样，先选元素磨刀石，再选其他适用石头。风怒和石头分别计时。"])
@@ -736,6 +743,8 @@ function U:BuildConsumables(parent)
 end
 function U:BuildConsumableOrder(parent)
     local M=consumableModule(parent);if not M then return end
+    self:Paragraph(parent,L["取消「显示」可隐藏该图标。勾选「背包有货才显示」后，同类物品有一种可用就显示，全部用完即隐藏，即使增益还在。武器涂抹也计入已学会的涂抹技能。"])
+    self:Paragraph(parent,L["未勾选时，缺货的药剂会标记「缺」。赞扎、诅咒之地药剂和龙息红椒在有货或增益生效时显示。战斗中固定图标，脱战后再检查背包。"])
     self:Paragraph(parent,L["在「显示设置」修改每行图标数。开启分行后，这里会自动标出每行的分隔线。"])
     local reset=button(parent,L["恢复默认顺序"],170,function() M:SetIconOrder(K.Copy(K.defaults.consumables.order));U:Refresh() end)
     reset:SetPoint("TOPLEFT",12,-parent.cursor)
@@ -754,7 +763,19 @@ function U:BuildConsumableOrder(parent)
                 row=CreateFrame("Frame",nil,parent,"BackdropTemplate")
                 row:SetSize(646,36);panel(row,.05,.045,.055,.9)
                 row.title=font(row,14);row.title:SetPoint("LEFT",12,0)
-                row.title:SetWidth(470)
+                row.title:SetWidth(208)
+                row.options=K.ConsumableRules:IconOptions(def)
+                local function update()
+                    M.inventoryDirty=true
+                    M:RefreshLayout()
+                    U:Refresh()
+                end
+                row.showIcon=checkbox(row,L["显示"],function() return row.options.enabled~=false end,
+                    function(v) row.options.enabled=v;update() end,70,true)
+                row.showIcon:SetPoint("LEFT",230,0)
+                row.stock=checkbox(row,L["背包有货才显示"],function() return row.options.bagOnly end,
+                    function(v) row.options.bagOnly=v;update() end,148,true)
+                row.stock:SetPoint("LEFT",330,0)
                 row.line=row:CreateTexture(nil,"ARTWORK");row.line:SetColorTexture(unpack(theme.accent))
                 row.line:SetPoint("TOPLEFT",row,"BOTTOMLEFT",0,-7)
                 row.line:SetPoint("TOPRIGHT",row,"BOTTOMRIGHT",0,-7);row.line:SetHeight(1)
@@ -765,6 +786,9 @@ function U:BuildConsumableOrder(parent)
                 rows[i]=row
             end
             row.key=def.key
+            row.options=K.ConsumableRules:IconOptions(def)
+            row.showIcon.refresh();row.stock.refresh()
+            enabled(row.stock,row.options.enabled~=false)
             local rowEnd=split and i<#definitions and i%perRow==0
             row.line:SetShown(rowEnd)
             local item=def.id and (K:CanConfigure() and M:Item(def.id,def.title) or M.info[def.id])
@@ -797,6 +821,7 @@ function U:BuildConsumableRules(parent)
     save:SetPoint("TOPLEFT",12,-parent.cursor);parent.cursor=parent.cursor+44
     parent.message=font(parent,13,theme.accent);parent.message:SetPoint("TOPLEFT",12,-parent.cursor);parent.message:SetText("")
     parent.cursor=parent.cursor+32;parent.ruleStart=parent.cursor;parent.ruleRows={}
+    parent:HookScript("OnShow",function() U:UpdateConsumableRules(parent) end)
     self:UpdateConsumableRules(parent)
 end
 function U:UpdateConsumableRules(parent)
@@ -922,8 +947,6 @@ end
 function U:BuildTargetDebuffMonsters(parent)
     local db,mitigation=K.db.targetDebuffs,K.db.targetDebuffMitigation
     local function apply() K.TargetDebuffs:ApplyAll() end
-    self:Check(parent,L["启用怪物 NPC 监控"],function() return db.enabled end,
-        function(v) db.enabled=v;apply() end)
     self:Check(parent,L["仅战斗中显示"],function() return db.combatOnly end,
         function(v) db.combatOnly=v;apply() end)
     self:Check(parent,L["显示减伤 Debuff"],function() return mitigation.enabled end,
@@ -931,12 +954,6 @@ function U:BuildTargetDebuffMonsters(parent)
     self:Check(parent,L["全部显示输出 Debuff"],function() return db.showAll end,
         function(v) db.showAll=v;apply() end)
     self:Paragraph(parent,L["输出默认按天赋和队伍职业筛选。开启全部显示后，破甲、精灵之火、鲁莽诅咒和元素诅咒会一起显示。减伤包括挫志（含骑士辩护、虚弱诅咒）、智慧审判和圣光审判。"])
-end
-function U:BuildTargetDebuffPlayers(parent)
-    local db=K.db.targetDebuffPlayers
-    self:Check(parent,L["启用敌对玩家监控"],function() return db.enabled end,
-        function(v) db.enabled=v;K.TargetDebuffPlayers:Apply() end)
-    self:Paragraph(parent,L["保护祝福、圣盾术、自由行动、有限无敌、盾墙、狂暴回复生效时显示。目标是敌对盗贼时，精灵之火常驻，脱战也显示。生效时彩色，缺失时灰色。图标位置和增长方向跟随目标 Debuff 输出。"])
 end
 function U:BuildTargetDebuffIcons(parent)
     local function apply() K.TargetDebuffs:ApplyAll() end
@@ -950,7 +967,7 @@ function U:BuildTargetDebuffIcons(parent)
         function(v) K.db.targetDebuffs.spacing=v;apply() end,0,30)
     local choices={{value="RIGHT",label=L["向右"]},{value="LEFT",label=L["向左"]},
         {value="UP",label=L["向上"]},{value="DOWN",label=L["向下"]}}
-    for _,entry in ipairs({{key="targetDebuffs",label=L["输出／敌对玩家增长方向"],name="KzzRaidToolboxTargetOutputGrowth"},
+    for _,entry in ipairs({{key="targetDebuffs",label=L["输出增长方向"],name="KzzRaidToolboxTargetOutputGrowth"},
         {key="targetDebuffMitigation",label=L["减伤增长方向"],name="KzzRaidToolboxTargetMitigationGrowth"}}) do
         local key=entry.key
         local label=font(parent,14);label:SetPoint("TOPLEFT",12,-parent.cursor);label:SetText(entry.label)
@@ -970,7 +987,7 @@ function U:BuildBurstMonitor(parent)
     end
     local db=K.db.burstMonitor
     local function layout() M:RefreshLayout() end
-    self:Paragraph(parent,L["种族 Buff 生效时显示剩余时间。爆发药共用一格，盗贼和德鲁伊的蓟叶茶单独显示，两者缺货时也保留。工程达到 200 后显示地精工兵与其他炸弹各一格，读取实际物品冷却。冷却中褪色并显示倒计时，就绪时恢复彩色。"])
+    self:Paragraph(parent,L["消耗品图标右下角显示背包数量，缺货显示 0。爆发药按当前天赋选择。盗贼和德鲁伊另列蓟叶茶。工程达到 200 后，地精工兵炸药单独计数，另一格显示背包中数量最多的炸弹，缺货时显示致密炸药。"])
     local preview=button(parent,L["预览爆发监控（8秒）"],218,function() M:Preview() end)
     preview:SetPoint("TOPLEFT",12,-parent.cursor);parent.cursor=parent.cursor+46
     self:Range(parent,L["图标大小"],function() return db.size end,function(v) db.size=v;layout() end,16,100)
@@ -1075,7 +1092,7 @@ function U:BuildPreparation(parent)
     self:Check(parent,L["展开材料清单"],function() return not K.db.preparation.collapsed end,
         function(v) K.db.preparation.collapsed=not v;M:Refresh() end,
         L["点击游戏界面上的「材料清单」标题也可以展开或收起。"])
-    self:Paragraph(parent,L["55级及以上，仅在奥格瑞玛、幽暗城、雷霆崖、暴风城、铁炉堡、达纳苏斯脱战显示。按职业与天赋检查背包数量，数量不足红色、备齐绿色。"])
+    self:Paragraph(parent,L["60级及以上，仅在奥格瑞玛、幽暗城、雷霆崖、暴风城、铁炉堡、达纳苏斯脱战显示。按职业与天赋检查背包数量，数量不足红色、备齐绿色。"])
     local preview=button(parent,L["预览准备清单（12秒）"],240,function() M:Preview() end)
     preview:SetPoint("TOPLEFT",12,-parent.cursor);parent.cursor=parent.cursor+46
     self:Range(parent,L["字体大小"],function() return K.db.preparation.fontSize end,
@@ -1133,9 +1150,8 @@ function U:UpdatePreparationChoices(parent,kind)
     local defs,key,empty={},nil,nil
     local profile,role=M:Context();local class=profile and profile.class
     if kind=="general" then
-        defs,key=M:GeneralDefs(),R:GeneralKey(profile)
+        defs,key=R:GeneralDefs(nil,profile),R:GeneralKey(profile)
         parent.summary:SetText(key=="ANY" and L["共享通用清单"] or M:Describe())
-        empty=L["达到物品使用等级后可勾选。"]
     else
         parent.summary:SetText(M:Describe())
         key=kind=="materials" and class or R:PotionKey(profile,role)
@@ -1209,7 +1225,7 @@ local function buildPreparationDrugChoices(parent,kind,description)
     M:WatchDrugs(true);U:UpdatePreparationChoices(parent,kind)
 end
 function U:BuildPreparationGeneral(parent)
-    buildPreparationDrugChoices(parent,"general",L["勾选的通用药剂会列在职业材料之后。增强萨使用独立清单，其他天赋共享通用药剂的勾选和数量。"])
+    buildPreparationDrugChoices(parent,"general",L["通用药剂列在职业材料之后。战士默认勾选有限无敌药水。增强萨使用独立清单。"])
 end
 function U:BuildPreparationPotions(parent)
     buildPreparationDrugChoices(parent,"potions",L["勾选要备的药剂、食物和涂抹并填写数量，Auctionator 按这份清单计算缺口。武器涂抹按当前武器和天赋选取。武器战和狂暴战默认备沙漠肉丸子、冬泉火酒、猫鼬药剂、强效力量药剂和土狼兴奋剂。其他备选可按需勾选。有法力的坦克可按需勾选黑暗符文与恶魔符文。"])
@@ -1795,7 +1811,9 @@ local function addPowerButton(nav,page)
     power:SetScript("OnClick",function()
         if not K:CanConfigure() then return end
         db.enabled=not db.enabled
-        if page.key=="dbmEnhancement" then
+        if page.key=="targetDebuffs" then
+            module:ApplyAll()
+        elseif page.key=="dbmEnhancement" then
             module:QueueAutoRole()
             module:Refresh(true)
         else
@@ -1840,11 +1858,10 @@ local pages={
         {key="smallColors",name=L["小字颜色"],build="BuildThreatSmallColors"}}},
     {key="totems",module="Totems",switchLabel=L["启用图腾监控"],name=L["图腾监控"],description=L["战斗中的萨满图腾增益"],build="BuildTotems",
         searchTerms={"仅缺失时显示","僅缺失時顯示","只显示没吃到的","missing totem","show missing only"}},
-    {key="targetDebuffs",name=L["目标 Debuff 监控"],description=L["怪物减益与敌对玩家防御效果"],tabs={
+    {key="targetDebuffs",module="TargetDebuffs",switchLabel=L["启用目标 Debuff 监控"],name=L["目标 Debuff 监控"],description=L["怪物的输出与减伤 Debuff"],tabs={
         {key="monsters",name=L["怪物 NPC"],build="BuildTargetDebuffMonsters"},
-        {key="players",name=L["敌对玩家"],build="BuildTargetDebuffPlayers"},
         {key="icons",name=L["图标设置"],build="BuildTargetDebuffIcons"}}},
-    {key="undeadGear",group=L["辅助功能"],name=L["条件装备提醒"],description=L["目标类型与区域加成"],tabs={
+    {key="undeadGear",group=L["辅助功能"],module="UndeadGear",switchLabel=L["启用条件装备提醒"],name=L["条件装备提醒"],description=L["目标类型与区域加成"],tabs={
         {key="general",name=L["通用"],build="BuildGearGeneral"},
         {key="target",name=L["目标类型"],build="BuildGearTarget"},
         {key="area",name=L["区域加成"],build="BuildGearArea"}}},
