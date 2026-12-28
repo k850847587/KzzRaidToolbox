@@ -63,7 +63,7 @@ function R:ThistleTea()
     if not level or level>=tea.level then return tea end
 end
 
-function R:PotionItems(includeMissing)
+function R:PotionItems(includeMissing,preferred)
     local items={}
     local _,class=call(UnitClass,"player")
     local rageUser=K.Plain(class) and (class=="WARRIOR" or class=="DRUID")
@@ -71,7 +71,11 @@ function R:PotionItems(includeMissing)
     for _,def in ipairs(K.PreparationRules.burstPotionItems) do
         if (not def.rageOnly or rageUser) and (not level or level>=def.level) and (includeMissing or self:HasItem(def.id)) then
             items[#items+1]=def.id
+            if preferred and def.id==preferred.id then preferred=nil end
         end
+    end
+    if preferred and (not level or level>=preferred.level) and (includeMissing or self:HasItem(preferred.id)) then
+        items[#items+1]=preferred.id
     end
     return items
 end
@@ -100,6 +104,16 @@ function R:BombItems()
         end
     end
     return items
+end
+
+-- Runes have their own cooldown group, separate from potions and tea.
+R.runes={12662,20520} -- Demonic Rune first, then Dark Rune.
+function R:RuneDisplay()
+    for _,id in ipairs(self.runes) do
+        local count=self:BagCount(id)
+        if count>0 then return self:ItemIcon(id),count end
+    end
+    return self:ItemIcon(self.runes[2]),0
 end
 
 function R:BombDisplay(items)

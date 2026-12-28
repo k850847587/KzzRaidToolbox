@@ -257,6 +257,15 @@ function R:BurstPotion(profile,role)
     return burstPotions[role or self:Role(profile)]
 end
 
+function R:MonitorConsumables(profile)
+    if not profile then return end
+    local role=self:Role(profile)
+    if role=="heal" then return manaPotion,true end
+    local rune=profile.class=="HUNTER" or (profile.class=="DRUID" and profile.tree==2
+        and K.TalentIdentity:ForProfile(profile)=="DRUID:cat")
+    return self:BurstPotion(profile,role),rune
+end
+
 function R:DrugDefs(profile,role,level,weapons,engineering)
     local rows,seen={},{}
     local class=profile and profile.class
