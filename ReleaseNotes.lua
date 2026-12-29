@@ -4,20 +4,28 @@ K.ReleaseNotes=M
 
 -- Keep the two delivery logs identical to these in-game entries.
 M.notes={
-    zhCN=[=[KZZ 打本工具箱 1.12.94
-2026-12-29
+    zhCN=[=[KZZ 打本工具箱 1.12.95
+2026-12-30
 
-• 拍卖行顶部中间偏右新增「副本药剂采购清单」按钮，点击展开或收起。为副本手册预留位置，遇到其他按钮时自动寻找空位。
-• 窗口改名为「KZZ副本药剂采购清单」，移除标题下的职业和天赋文字。
-• 「只看缺货」右侧新增天赋选择框，每次打开默认显示当前天赋。可按另一套天赋的清单查价和填量，无需切换角色天赋。猫德和熊德分别识别，背包和待领取数量共用。
-• 在「副本材料药剂清单 → 显示设置」调整采购清单行高，默认 39，范围 26–60。图标、文字、间距与窗口同步缩放。]=],
-    enUS=[=[KZZ Raid Toolbox 1.12.94
-December 29, 2026
+• 打开拍卖行自动展开采购清单。点击物品搜索并填入缺少的数量，核价后手动购买。
+• 魂能之力、魂能之击分别按 1:1 采购寒水魂晶、霜槌魂精。两项自动交任务可独立开关，按住 Shift 暂停。
+• 治疗清单和消耗品提醒新增邪恶冰沙、强效牧师药剂。各职业预设移除智力药剂。
+• 使用药剂后，共享冷却的图标显示冷却动画和白色剩余秒数。
+• 队里只有一名骑士时，治疗优先监控和密语请求智慧祝福。
+• 图腾增益中的战斗怒吼和强击光环仅对物理天赋显示。两个编辑器均预览全部 6 个图标。
+• 目标减伤效果可逐项开关和排序。修复奶德、鸟德缺少精灵之火提醒的问题。
+• 启用 EUI 后可直接进入 EUI 编辑。两种编辑模式都隐藏已关闭或已避让的项目，编辑框贴合图标，使用半透明红底。EUI 中的工具箱标题带前缀，可换行。]=],
+    enUS=[=[KZZ Raid Toolbox 1.12.95
+December 30, 2026
 
-• Open or close Raid Supplies from the Auction House title bar, just right of center. The button reserves space for the dungeon guide and looks for an open spot around nearby controls.
-• Renamed the panel to KZZ Raid Supplies and removed the class and spec subtitle.
-• The dropdown beside Missing only starts on your active build. Shop for your other build without changing talents. Cat and bear use separate checklists with shared bag and pending mail counts.
-• Adjust shopping list row height in Raid Supplies > Display. The entire panel scales with the row height, from 26 to 60 with a default of 39.]=],
+• The shopping list opens with the Auction House. Click an item to search and fill in the shortage, then review the price and confirm the purchase.
+• Shop for Winterfall E'ko for Juju Power and Frostmaul E'ko for Juju Might at 1:1. Toggle each automatic turn-in separately. Hold Shift to pause.
+• Added Wicked Smoothie and Greater Cleric's Elixir to healer checklists and reminders. Removed intellect elixirs from class presets.
+• Items on a shared cooldown now show a cooldown swipe and white seconds remaining.
+• With one paladin, healers track and request Blessing of Wisdom by whisper.
+• Only physical builds see Battle Shout and Trueshot Aura reminders. Both layout editors preview all six group buff icons.
+• Toggle and reorder individual mitigation debuffs. Restored the Faerie Fire reminder for Balance and Restoration druids.
+• Open EUI Unlock Mode directly with EllesmereUI enabled. Both editors hide disabled and suppressed modules and fit translucent red overlays to icon bounds. Toolbox labels in EUI have a prefix and wrap as needed.]=],
 }
 
 local function newer(current,previous)
