@@ -222,7 +222,7 @@ function M:SampleModel(def)
             items[#items].desaturated=sample.desaturated
         end
     elseif def.key=="totems" and owner then
-        for _,buff in ipairs(owner:Selection()) do icon(buff.key,"Interface\\Icons\\"..buff.icon,buff.shortName) end
+        for _,buff in ipairs(owner.definitions) do icon(buff.key,"Interface\\Icons\\"..buff.icon,buff.shortName) end
     elseif targetGroup(def) then
         local list=owner and (type(owner.Selection)=="function" and owner:Selection(true) or owner.list) or {}
         if def.key=="targetDebuffs" and owner and #list<3 then
@@ -452,11 +452,10 @@ function M:FallbackSize(def,db)
     local entry=self.editing and self.entries[def.key]
     if entry and entry.model then return entry.model.width,entry.model.height end
     local owner=K[def.module]
-    if targetGroup(def) or (owner and owner.EditorModel) then local model=self:SampleModel(def);return model.width,model.height end
+    if targetGroup(def) or (def.key=="totems" and owner) or (owner and owner.EditorModel) then local model=self:SampleModel(def);return model.width,model.height end
     local size=K.Clamp(db.size,10,100);local gap=K.Clamp(db.spacing,0,40);local count=0
     if def.key=="teamBuffs" then count=6
     elseif def.key=="trinkets" or def.key=="burstMonitor" then count=2
-    elseif def.key=="totems" and owner then count=#owner:Selection()
     elseif def.key=="targetDebuffs" and db.selected then
         for _,enabled in pairs(db.selected) do if enabled then count=count+1 end end
     end
