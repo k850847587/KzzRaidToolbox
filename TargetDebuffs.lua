@@ -87,11 +87,11 @@ function D:RefreshProviders()
     local classes,unknown={},false
     local function add(unit)
         local ok,_,class=pcall(UnitClass,unit)
-        if ok and K.Plain(class) and type(class)=="string" then classes[class]=true
+        if ok and K.Plain(class) and type(class)=="string" then classes[class]=true;return class
         else unknown=true end
     end
     -- Self is always eligible, even solo or while raid tokens are being assigned.
-    add("player")
+    self.playerClass=add("player")
     local raid=call(IsInRaid)
     local count=call(GetNumGroupMembers)
     if type(raid)~="boolean" or type(count)~="number" then unknown=true
@@ -160,6 +160,7 @@ function D:Selection(preview)
     local showAll=self:Config().showAll
     for _,def in ipairs(self.definitions) do
         if showAll and (def.category=="physical" or def.category=="magic")
+            or def.key=="faerie" and self.playerClass=="DRUID"
             or def.category==mode and (preview or D:HasProvider(def)) then
             list[#list+1]=def
         end
