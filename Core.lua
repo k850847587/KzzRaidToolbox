@@ -19,7 +19,7 @@ K.defaults={schema=1,minimap={shown=true,angle=245},window={},editor={texture="S
         areas={outdoor=false,party=true,raid=true,pvp=false},custom={},order={},icons={},splitRows=false,maxPerRow=4,rowGrowth="DOWN",point="LEFT",relative="CENTER",x=-377,y=72},
     targetDebuffs={enabled=true,combatOnly=true,showAll=false,locked=true,size=31,fontSize=10,spacing=3,growth="RIGHT",
         selected={armor=true,faerie=true,demoralizing=true,wisdom=true},point="LEFT",relative="CENTER",x=-420,y=54},
-    targetDebuffMitigation={enabled=true,locked=true,growth="RIGHT",point="LEFT",relative="CENTER",x=-420,y=20},
+    targetDebuffMitigation={enabled=true,order={},hidden={},locked=true,growth="RIGHT",point="LEFT",relative="CENTER",x=-420,y=20},
     totems={enabled=true,missingOnly=false,locked=true,size=31,spacing=4,growth="RIGHT",
         point="CENTER",relative="CENTER",x=0,y=-160},
     preparation={auctionPanel=true,auctionRowHeight=39,auctionMissing=true,enabled=true,collapsed=false,locked=true,fontSize=14,columns=2,columnGap=24,showMaterials=true,

@@ -112,7 +112,44 @@ function D:HasProvider(def)
     for _,class in ipairs(def.providers) do if self.providers[class] then return true end end
     return false
 end
-function P:Selection(preview)
+function R:IconOrder()
+    local rows,available={},{}
+    for _,def in ipairs(self.definitions) do
+        if def.category==self.category then available[def.key]=def end
+    end
+    -- Append new effects in their original order when loading an older profile.
+    for _,key in ipairs(self:Config().order) do
+        if available[key] then
+            rows[#rows+1]=available[key]
+            available[key]=nil
+        end
+    end
+    for _,def in ipairs(self.definitions) do
+        if available[def.key] then rows[#rows+1]=def end
+    end
+    return rows
+end
+function R:MoveIcon(index,step)
+    local rows=self:IconOrder()
+    local dest=index+step
+    if not rows[index] or not rows[dest] then return end
+    rows[index],rows[dest]=rows[dest],rows[index]
+    local order={}
+    for i,def in ipairs(rows) do order[i]=def.key end
+    self:Config().order=order
+    self:Apply()
+end
+function R:Selection(preview)
+    if preview==nil then preview=self:Previewing() end
+    local list,hidden={},self:Config().hidden
+    for _,def in ipairs(self:IconOrder()) do
+        if not hidden[def.key] and (preview or D:HasProvider(def)) then
+            list[#list+1]=def
+        end
+    end
+    return list
+end
+function D:Selection(preview)
     local list={}
     if preview==nil then preview=self:Previewing() end
     local mode=D.outputMode
@@ -120,11 +157,10 @@ function P:Selection(preview)
         local cached=K.CharacterStats and K.CharacterStats.autoMode
         mode=(cached=="spell" or cached=="heal") and "magic" or "physical"
     end
-    local category=self.category=="mitigation" and "mitigation" or mode
-    local showAll=self==D and self:Config().showAll
+    local showAll=self:Config().showAll
     for _,def in ipairs(self.definitions) do
         if showAll and (def.category=="physical" or def.category=="magic")
-            or def.category==category and (preview or D:HasProvider(def)) then
+            or def.category==mode and (preview or D:HasProvider(def)) then
             list[#list+1]=def
         end
     end

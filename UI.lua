@@ -955,6 +955,46 @@ function U:BuildTargetDebuffMonsters(parent)
         function(v) db.showAll=v;apply() end)
     self:Paragraph(parent,L["输出默认按天赋和队伍职业筛选。开启全部显示后，破甲、精灵之火、鲁莽诅咒和元素诅咒会一起显示。减伤包括挫志（含骑士辩护、虚弱诅咒）、雷霆一击、致死效果、智慧审判和圣光审判。"])
 end
+function U:BuildMitigationOrder(parent)
+    local M=K.TargetDebuffMitigation
+    self:Paragraph(parent,L["勾选要监控的减伤效果。实战按队伍职业筛选，预览显示所有已勾选项。"])
+    local reset=button(parent,L["恢复默认顺序"],170,function()
+        M:Config().order={};M:Apply();U:Refresh()
+    end)
+    reset:SetPoint("TOPLEFT",12,-parent.cursor)
+    local preview=button(parent,L["预览图标（10秒）"],174,function() M:Preview() end)
+    preview:SetPoint("LEFT",reset,"RIGHT",10,0)
+    parent.cursor=parent.cursor+48
+    local rows={}
+    for i in ipairs(M:IconOrder()) do
+        local row=CreateFrame("Frame",nil,parent,"BackdropTemplate")
+        row:SetSize(646,36);panel(row,.05,.045,.055,.9)
+        row:SetPoint("TOPLEFT",12,-parent.cursor);parent.cursor=parent.cursor+42
+        row.icon=row:CreateTexture(nil,"ARTWORK");row.icon:SetSize(28,28);row.icon:SetPoint("LEFT",8,0)
+        row.icon:SetTexCoord(.075,.925,.075,.925)
+        row.title=font(row,14);row.title:SetPoint("LEFT",46,0)
+        row.showIcon=checkbox(row,L["显示"],function() return not M:Config().hidden[row.key] end,
+            function(v) M:Config().hidden[row.key]=not v or nil;M:Apply() end,70,true)
+        row.showIcon:SetPoint("LEFT",388,0)
+        row.up=button(row,L["上移"],66,function() M:MoveIcon(i,-1);U:Refresh() end)
+        row.up:SetPoint("RIGHT",-80,0)
+        row.down=button(row,L["下移"],66,function() M:MoveIcon(i,1);U:Refresh() end)
+        row.down:SetPoint("RIGHT",-6,0)
+        rows[i]=row
+    end
+    local function refresh()
+        for i,def in ipairs(M:IconOrder()) do
+            local row=rows[i]
+            row.key=def.key
+            row.icon:SetTexture("Interface\\Icons\\"..def.icon)
+            row.title:SetText(i.."　"..def.name)
+            row.showIcon.refresh()
+            enabled(row.up,i>1);enabled(row.down,i<#rows)
+        end
+    end
+    self.refreshers[#self.refreshers+1]=refresh
+    refresh()
+end
 function U:BuildTargetDebuffIcons(parent)
     local function apply() K.TargetDebuffs:ApplyAll() end
     local preview=button(parent,L["预览图标（10秒）"],220,function() K.TargetDebuffs:PreviewAll() end)
@@ -1793,7 +1833,8 @@ local pages={
         {key="custom",name=L["自定义清单"],build="BuildPreparationCustom"}}},
     {key="targetDebuffs",module="TargetDebuffs",switchLabel=L["启用目标 Debuff 监控"],name=L["目标 Debuff 监控"],description=L["怪物的输出与减伤 Debuff"],tabs={
         {key="monsters",name=L["怪物 NPC"],build="BuildTargetDebuffMonsters"},
-        {key="icons",name=L["图标设置"],build="BuildTargetDebuffIcons"}}},
+        {key="icons",name=L["图标设置"],build="BuildTargetDebuffIcons"},
+        {key="mitigationOrder",name=L["减伤排序"],build="BuildMitigationOrder"}}},
     {key="trinkets",group=L["战斗监控"],module="Trinkets",switchLabel=L["启用饰品监控"],name=L["饰品监控"],description=L["可用提示、触发发光与冷却"],tabs={
         {key="monitor",name=L["监控设置"],build="BuildTrinkets"},
         {key="gear",name=L["装备监控"],build="BuildEquipmentMonitor"},
