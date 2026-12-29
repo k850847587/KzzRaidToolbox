@@ -83,6 +83,15 @@ function M:Button(key)
     b:RegisterForClicks("AnyUp","AnyDown")
     b.icon=b:CreateTexture(nil,"ARTWORK");b.icon:SetAllPoints(b);b.icon:SetTexCoord(.075,.925,.075,.925)
     b.time=b:CreateFontString(nil,"OVERLAY","GameFontNormal")
+    -- Keep the item cooldown above the combat aura layer and separate from buff time.
+    local cd=CreateFrame("Cooldown",nil,b,"CooldownFrameTemplate")
+    cd:SetAllPoints(b);cd:SetFrameLevel(b:GetFrameLevel()+20)
+    cd:EnableMouse(false);cd:SetHideCountdownNumbers(true)
+    cd:SetDrawEdge(false);cd:SetDrawBling(false);cd:SetSwipeColor(0,0,0,.7)
+    cd.noCooldownCount=true
+    cd.seconds=cd:CreateFontString(nil,"OVERLAY","GameFontNormal")
+    cd.seconds:SetPoint("CENTER");cd.seconds:SetTextColor(1,1,1)
+    cd:Hide();b.itemCooldown=cd
     b:SetScript("OnEnter",function(owner) M.hover=owner;M:Tooltip(owner) end)
     b:SetScript("OnLeave",function() M.hover=nil;if GameTooltip then GameTooltip:Hide() end end)
     b:SetScript("PostClick",function(owner,button) M:MealClick(owner,button);M:Queue(true) end)
@@ -571,6 +580,44 @@ local function paintState(self,b,row,state,preview)
     end
 end
 
+local function clearItemCooldown(cd)
+    if not cd.endsAt then return end
+    cd.endsAt,cd.duration,cd.remaining=nil,nil,nil
+    cd:Hide();cd:Clear();cd.seconds:SetText("")
+end
+
+-- Recheck each bound item when the client reports a shared cooldown, including
+-- uses from the bag or action bars. Never change secure actions during combat.
+function M:UpdateCooldowns()
+    K:CancelAfter("consumables-cooldown")
+    if not (self.active or self.combatVisible) or self.layoutPreview or K.Movers.editing then return end
+    local now,delay=GetTime()
+    for _,row in ipairs(self.list) do
+        local b=self.buttons[row.key]
+        if b and b.row==row and not row.slot and not row.missing then
+            local cd=b.itemCooldown
+            local start,duration,enabled=K.BurstRules:ReadItemCooldown(row.id)
+            if enabled and start>0 and duration>1.5 and start+duration>now then
+                local endsAt=start+duration
+                if cd.endsAt~=endsAt or cd.duration~=duration then
+                    cd.endsAt,cd.duration=endsAt,duration
+                    cd:SetCooldown(start,duration);cd:Show()
+                end
+                local left=endsAt-now
+                local seconds=math.ceil(left)
+                if cd.remaining~=seconds then
+                    cd.remaining=seconds
+                    cd.seconds:SetText(seconds.."s")
+                end
+                delay=math.min(delay or 1,math.max(.03,left-seconds+1+.01))
+            else
+                clearItemCooldown(cd)
+            end
+        end
+    end
+    if delay then K:After("consumables-cooldown",delay,function() M:UpdateCooldowns() end) end
+end
+
 function M:Render(rows,states,preview)
     if combat() then return end
     self:Create();local db=K.db.consumables
@@ -592,6 +639,8 @@ function M:Render(rows,states,preview)
             b.timePoint=timePoint
         end
         b.time:SetFont(GameFontNormal:GetFont(),K.Clamp(db.fontSize,8,40),"THICKOUTLINE")
+        b.itemCooldown.seconds:SetFont(GameFontNormal:GetFont(),math.min(math.floor(size*.45),K.Clamp(db.fontSize,8,40)),"THICKOUTLINE")
+        if preview or K.Movers.editing or row.missing or row.slot then clearItemCooldown(b.itemCooldown) end
         self:SetEatingGlow(b,state.eating,size)
         if db.showInCombat and not preview and not K.Movers.editing then
             K.ButtonGlow:Prepare(b)
@@ -606,21 +655,24 @@ function M:Render(rows,states,preview)
     end
     for key,b in pairs(self.buttons) do if not seen[key] then self:Actions(b,{},true);self:StopButton(b);b:Hide() end end
     self.frame:SetShown(#rows>0);self.drag:Update(false)
+    self:UpdateCooldowns()
     if self.hover then self:Tooltip(self.hover) end
 end
 function M:StopButton(b)
+    clearItemCooldown(b.itemCooldown)
     stopNative(b)
     K.ButtonGlow:Stop(b);self:SetEatingGlow(b,false)
     if b.binding then b.binding:SetEnabled(false) end
 end
 function M:StopGlows()
     for _,b in pairs(self.buttons) do
+        clearItemCooldown(b.itemCooldown)
         stopNative(b)
         K.ButtonGlow:Stop(b);self:SetEatingGlow(b,false)
     end
 end
 function M:Cancel()
-    for _,key in ipairs({"refresh","due","preview"}) do K:CancelAfter("consumables-"..key) end
+    for _,key in ipairs({"refresh","due","preview","cooldown"}) do K:CancelAfter("consumables-"..key) end
     self.queued=nil
 end
 function M:Hide()
@@ -749,6 +801,9 @@ function M:Watch(mode)
         for event in pairs(talentEvents) do pcall(e.RegisterEvent,e,event) end
     end
     if mode=="off" then return end
+    if mode=="active" or mode=="combat" and self.combatVisible then
+        e:RegisterEvent("BAG_UPDATE_COOLDOWN")
+    end
     for _,event in ipairs({"PLAYER_REGEN_ENABLED","PLAYER_DEAD","PLAYER_ALIVE","PLAYER_UNGHOST"}) do e:RegisterEvent(event) end
     if mode=="combat" then
         if self.combatVisible then
@@ -805,6 +860,7 @@ function M:CombatAuras()
     self:Schedule()
 end
 function M:Event(event,unit,_,spellID)
+    if event=="BAG_UPDATE_COOLDOWN" then self:UpdateCooldowns();return end
     if event=="PLAYER_REGEN_DISABLED" then
         self.foodClick,self.foodCast=nil,nil
         self:CombatPause();return
@@ -850,6 +906,7 @@ function M:CombatPause()
         and not self.previewUntil and not K.Movers.editing and not K.PlayerIsDead() or false
     if self.combatVisible then
         self:CombatAuras()
+        self:UpdateCooldowns()
         if self.hover then self:Tooltip(self.hover) end
     else
         self:StopGlows()
