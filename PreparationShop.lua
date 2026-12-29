@@ -24,8 +24,9 @@ function Shop:Items()
         end
         if entry.reward and row then
             local reward=prep:Item(entry.reward)
+            row.materialName=entry.name
             row.searchName=row.searchName or row.text
-            row.text,row.icon=reward.name or L["魂能之力"],reward.icon
+            row.text,row.icon=reward.name or entry.reward.name,reward.icon
             row.rewardID=entry.reward.id
             row.ready=row.ready and reward.ready
             row.bag=counts[row.rewardID] or 0
@@ -358,7 +359,7 @@ function Shop:Refresh(items)
             end
             row:ClearAllPoints();row:SetPoint("TOPLEFT",0,-y);y=y+42
             row.icon:SetTexture(item.icon)
-            row.label:SetText(item.material and (item.text.." ("..L["寒水魂晶"]..")") or item.text)
+            row.label:SetText(item.material and (item.text.." ("..item.materialName..")") or item.text)
             local extra=(item.material or 0)+(item.mail or 0)
             local pending=extra>0 and "(+"..extra..")" or ""
             row.count:SetText((item.bag or "–")..pending.."/"..item.amount)

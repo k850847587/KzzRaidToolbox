@@ -1138,6 +1138,9 @@ function U:BuildPreparation(parent)
     self:Check(parent,L["自动交寒水魂晶任务"],function() return K.db.preparation.autoWinterfall end,
         function(v) K.db.preparation.autoWinterfall=v end,
         L["与巫医玛艾里交谈时，自动用寒水魂晶兑换魂能之力。按住 Shift 暂停。"])
+    self:Check(parent,L["自动交霜槌魂精任务"],function() return K.db.preparation.autoFrostmaul end,
+        function(v) K.db.preparation.autoFrostmaul=v end,
+        L["与巫医玛艾里交谈时，自动用霜槌魂精兑换魂能之击。按住 Shift 暂停。"])
     self:Paragraph(parent,L["60级及以上，仅在奥格瑞玛、幽暗城、雷霆崖、暴风城、铁炉堡、达纳苏斯脱战显示。按职业与天赋检查背包数量，数量不足红色、备齐绿色。"])
     self:Paragraph(parent,L["点击游戏界面上的「材料清单」标题即可展开或收起。"])
     self:Range(parent,L["字体大小"],function() return K.db.preparation.fontSize end,

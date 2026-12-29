@@ -1043,3 +1043,6 @@ L["与巫医玛艾里交谈时，自动用寒水魂晶兑换魂能之力。按�
 L["点击游戏界面上的「材料清单」标题即可展开或收起。"] = "Click the Materials heading to expand or collapse the list."
 L["寒水魂晶"] = "Winterfall E'ko"
 L["%s 背包 %d  ·  待领取 %d"] = "%s in bags: %d  ·  In mail: %d"
+L["自动交霜槌魂精任务"] = "Auto turn in Frostmaul E'ko"
+L["与巫医玛艾里交谈时，自动用霜槌魂精兑换魂能之击。按住 Shift 暂停。"] = "Talk to Witch Doctor Mau'ari to exchange Frostmaul E'ko for Juju Might automatically. Hold Shift to pause."
+L["霜槌魂精"] = "Frostmaul E'ko"

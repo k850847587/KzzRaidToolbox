@@ -121,6 +121,14 @@ function M:StockCount(def,counts)
     end
     return total
 end
+-- The auction panel buys exchange materials. The regular checklist counts finished items.
+local exchanges={
+    [12451]={material=12431,name=L["寒水魂晶"],quest=4802,option="autoWinterfall"},
+    [12460]={material=12436,name=L["霜槌魂精"],quest=4806,option="autoFrostmaul"},
+}
+local byQuest={}
+for _,exchange in pairs(exchanges) do byQuest[exchange.quest]=exchange end
+
 function M:Entries(preview,auctionTargets,shoppingProfile)
     local profile,role
     if auctionTargets and shoppingProfile then
@@ -141,10 +149,10 @@ function M:Entries(preview,auctionTargets,shoppingProfile)
         if not setting.enabled or amount<=0 then return false end
         if auctionTargets then
             local entry={id=def.id,ids=def.ids,amount=amount,kind=def.kind,name=def.name}
-            if def.id==12451 then
-                -- Buy Winterfall E'ko for Juju Power. Only the auction list counts both.
+            local exchange=exchanges[def.id]
+            if exchange then
                 entry.reward=def
-                entry.id,entry.ids,entry.name=12431,{12451,12431},L["寒水魂晶"]
+                entry.id,entry.ids,entry.name=exchange.material,{def.id,exchange.material},exchange.name
             end
             entries[#entries+1]=entry
             return true
@@ -431,39 +439,41 @@ function M:Apply()
     if not self.active then self:StopPreview();K:CancelAfter("preparation-refresh");self.queued=false end
     if InCombatLockdown() then self:Hide();self:Listen() else self:Refresh() end
 end
--- Winterfall E'ko is a repeatable exchange. Never pick a different quest or reward.
-local winterfallQuest=4802
 local function exchangeEko(event)
-    if not M.active or not K.db.preparation.autoWinterfall or InCombatLockdown() or IsShiftKeyDown() then return end
-    local count=stock(12431,{})
-    if not count or count<1 then return end
+    local db=K.db.preparation
+    if not M.active or not (db.autoWinterfall or db.autoFrostmaul) or InCombatLockdown() or IsShiftKeyDown() then return end
+    local counts={}
+    local function eligible(id)
+        local exchange=byQuest[number(id)]
+        return exchange and db[exchange.option] and (stock(exchange.material,counts) or 0)>0
+    end
     if event=="GOSSIP_SHOW" then
         local api=C_GossipInfo
         if not api then return end
         for _,q in ipairs(call(api.GetActiveQuests) or {}) do
-            if q.questID==winterfallQuest and q.isComplete then
-                call(api.SelectActiveQuest,winterfallQuest)
+            if eligible(q.questID) and q.isComplete then
+                call(api.SelectActiveQuest,q.questID)
                 return
             end
         end
         for _,q in ipairs(call(api.GetAvailableQuests) or {}) do
-            if q.questID==winterfallQuest then
-                call(api.SelectAvailableQuest,winterfallQuest)
+            if eligible(q.questID) then
+                call(api.SelectAvailableQuest,q.questID)
                 return
             end
         end
     elseif event=="QUEST_GREETING" then
         for i=1,number(call(GetNumActiveQuests)) or 0 do
-            if call(GetActiveQuestID,i)==winterfallQuest and select(2,call(GetActiveTitle,i)) then
+            if eligible(call(GetActiveQuestID,i)) and select(2,call(GetActiveTitle,i)) then
                 call(SelectActiveQuest,i)
                 return
             end
         end
         for i=1,number(call(GetNumAvailableQuests)) or 0 do
             local _,_,_,_,id=call(GetAvailableQuestInfo,i)
-            if id==winterfallQuest then call(SelectAvailableQuest,i);return end
+            if eligible(id) then call(SelectAvailableQuest,i);return end
         end
-    elseif number(call(GetQuestID))==winterfallQuest then
+    elseif eligible(call(GetQuestID)) then
         if event=="QUEST_DETAIL" then
             call(AcceptQuest)
         elseif event=="QUEST_PROGRESS" and call(IsQuestCompletable) then
