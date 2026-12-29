@@ -2035,6 +2035,7 @@ function U:Refresh()
     self.refreshing=false
 end
 function U:Open(page)
+    if K.Movers and K.Movers.euiEditing then return end
     if K.Movers and K.Movers.editing then K.Movers:CloseEditor(false) end
     if page=="editor" then page="teamBuffs" end
     self:Create()

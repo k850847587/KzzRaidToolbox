@@ -10,7 +10,7 @@ M.definitions={
     {key="burstMonitor",title=L["爆发监控"],module="BurstMonitor"},
     {key="totems",title=L["图腾增益"],module="Totems"},
     {key="targetDebuffs",title=L["目标 Debuff · 输出"],module="TargetDebuffs"},
-    {key="targetDebuffMitigation",title=L["目标 Debuff · 减伤"],module="TargetDebuffMitigation"},
+    {key="targetDebuffMitigation",title=L["目标 Debuff · 减伤"],module="TargetDebuffMitigation",parent="targetDebuffs"},
     {key="threat",title=L["仇恨显示"],module="ThreatDisplay"},
     {key="cooldownAlerts",title=L["冷却就绪提示"],module="CooldownAlerts"},
     {key="combatTimer",title=L["战斗计时"],module="CombatTimer"},
@@ -518,12 +518,12 @@ function M:UpdateEntry(entry)
     entry.boxOffsetX,entry.boxOffsetY=(left+right-w)/2,(h-top-bottom)/2
     entry.content:ClearAllPoints()
     entry.content:SetPoint("TOPLEFT",entry.box,"TOPLEFT",self.padding-left,top-self.padding)
-    if not entry.dragging then self:PlaceEntry(entry) end
+    if not entry.dragging and not (self.euiEditing and entry.box:IsShown()) then self:PlaceEntry(entry) end
     self:PaintEntry(entry)
 end
 function M:Select(key)
     local entry=self.entries[key]
-    if not self.editing or not entry or not entry.box:IsShown() then return false end
+    if not self.editing or not entry or not entry.box:IsShown() or not self:EntryEnabled(entry.def) then return false end
     self.selected=key;K.db.editor.selected=key
     for _,entry in pairs(self.entries) do self:PaintEntry(entry) end
     self:UpdateEntry(self.entries[key]);K:Signal("UI_EDITOR");return true
@@ -538,12 +538,16 @@ function M:SetCoordinates(x,y)
     if not self.editing or not K:CanConfigure() then return false,L["请脱战后编辑。"] end
     x,y=number(x),number(y)
     local entry=self.entries[self.selected]
-    if not entry or not x or not y then return false,L["请输入有效的 X、Y 坐标。"] end
+    if not entry or not self:EntryEnabled(entry.def) or not x or not y then return false,L["请输入有效的 X、Y 坐标。"] end
+    local offsetX,offsetY=pointOffset(self:CoordinatePoint(entry.def.key),entry.width,entry.height)
+    self:SaveCenter(entry,x-offsetX,y-offsetY)
+    self:PlaceEntry(entry)
+    K:Signal("UI_EDITOR");return true
+end
+function M:SaveCenter(entry,x,y)
     local width,height=entry.width,entry.height
     local sw,sh=self:ScreenSize()
     local coordinatePoint=self:CoordinatePoint(entry.def.key)
-    local offsetX,offsetY=pointOffset(coordinatePoint,width,height)
-    x,y=x-offsetX,y-offsetY
     local maxX,maxY=math.max(0,(sw-entry.boxWidth)/2),math.max(0,(sh-entry.boxHeight)/2)
     x=K.Clamp(x+entry.boxOffsetX,-maxX,maxX)-entry.boxOffsetX
     y=K.Clamp(y+entry.boxOffsetY,-maxY,maxY)-entry.boxOffsetY
@@ -558,8 +562,6 @@ function M:SetCoordinates(x,y)
     local c=self.controllers[entry.def.key]
     if c then c:Position() end
     entry.x,entry.y=x,y
-    self:PlaceEntry(entry)
-    K:Signal("UI_EDITOR");return true
 end
 function M:Nudge(dx,dy)
     local x,y=self:Coordinates();local step=K.Clamp(K.db.editor.step,1,100)
@@ -600,10 +602,11 @@ end
 function M:EntryEnabled(def)
     local module=K[def.module]
     local db=K.db[def.key]
-    if not module or not db then return false end
+    if not module or not db or db.enabled~=true then return false end
     if K:SuppressionReason(def.parent or def.key) then return false end
+    if def.key=="dbmTimeline" and K.DBMEnhancement:TimelineSuppressed() then return false end
     if def.parent and K.db[def.parent].enabled~=true then return false end
-    return db.enabled==true
+    return true
 end
 
 function M:SyncEntries()
@@ -629,6 +632,8 @@ function M:SyncEntries()
                     c.frame:SetAlpha(0)
                 end
                 entry=self:CreateEntry(def)
+                entry.box:EnableMouse(not self.euiEditing)
+                entry.caption:SetShown(not self.euiEditing)
             end
             if not entry.dragging then
                 entry.model=self:SampleModel(def)
@@ -645,14 +650,143 @@ function M:SyncEntries()
         end
     end
     local selected=self.entries[self.selected]
-    self.selected=selected and selected.box:IsShown() and self.selected or first
+    self.selected=selected and self:EntryEnabled(selected.def) and selected.box:IsShown() and self.selected or first
     for _,entry in pairs(self.entries) do self:PaintEntry(entry) end
     K:Signal("UI_EDITOR")
+end
+
+-- Register the same sample boxes in EUI. The real buttons may be secure,
+-- hidden outside combat or smaller than the complete preview.
+local function unlockAPI()
+    if not K:IsLoaded("KzzEUIEnhance") or not K:IsLoaded("EllesmereUI") then return end
+    if not K:EllesmereActive() then return end
+    local E=_G.EllesmereUI
+    if type(E.MakeUnlockElement)~="function" or type(E.RegisterUnlockElements)~="function"
+        or type(E.RegisterUnlockModeListener)~="function" or type(E.OpenUnlockMode)~="function" then return end
+    return E
+end
+
+local function unlockSession(active)
+    if active then
+        if M.editing or not K:CanConfigure() then return end
+        M.editing,M.euiEditing=true,true
+        M.selected=K.db.editor.selected
+        M:SyncEntries()
+    elseif M.euiEditing then
+        M:CloseEditor(false)
+    end
+end
+
+local function unlockElement(E,def,index)
+    local function current()
+        -- EUI snapshots positions before it sends the session-open notification.
+        if E._unlockActive and not M.editing and not M.euiPaused then unlockSession(true) end
+        return M.entries[def.key]
+    end
+    local function hidden()
+        return not K.db or not M:EntryEnabled(def)
+    end
+    local function load()
+        if hidden() then return end
+        local entry=current()
+        local x,y
+        if entry and M.euiEditing then
+            x,y=entry.x+entry.boxOffsetX,entry.y+entry.boxOffsetY
+        else
+            x,y=M:Rectangle(def)
+        end
+        return {point="CENTER",relPoint="CENTER",x=x,y=y}
+    end
+    return E.MakeUnlockElement({
+        key="KzzRaidToolbox_"..def.key,label=def.title,group=L["KZZ 打本工具箱"],order=730+index,
+        noResize=true,noAnchorTo=true,noAnchorTarget=true,noInitHook=true,noSpecLayout=true,
+        isHidden=hidden,
+        getFrame=function()
+            if hidden() then return end
+            local entry=current()
+            return entry and entry.box
+        end,
+        getSize=function()
+            if hidden() then return 0,0 end
+            local entry=current()
+            if entry and entry.boxWidth then return entry.boxWidth,entry.boxHeight end
+            return M:FallbackSize(def,K.db[def.key])
+        end,
+        loadPos=load,
+        savePos=function(_,point,relative,x,y,_,_,restoring)
+            -- EUI commits only pending moves. A discard must preserve the original
+            -- anchor (including a combat timer attached to the player frame).
+            if restoring or not point or not M.euiEditing or not K:CanConfigure() then return end
+            local entry=M.entries[def.key]
+            x,y=number(x),number(y)
+            if not entry or not x or not y or hidden() then return end
+            local sw,sh=M:ScreenSize()
+            local rx,ry=pointOffset(relative or point,sw,sh)
+            local px,py=pointOffset(point,entry.boxWidth,entry.boxHeight)
+            M:SaveCenter(entry,x+rx-px-entry.boxOffsetX,y+ry-py-entry.boxOffsetY)
+        end,
+        applyPos=function()
+            local entry=M.entries[def.key]
+            if M.euiEditing and entry and K:CanConfigure() and not hidden() then M:PlaceEntry(entry) end
+        end,
+        clearPos=function()
+            local owner=K[def.module]
+            if M.euiEditing and K:CanConfigure() and not hidden() and owner and owner.ResetPosition then
+                owner:ResetPosition()
+                local entry=M.entries[def.key]
+                if entry then M:UpdateEntry(entry);M:PlaceEntry(entry) end
+            end
+        end,
+    })
+end
+
+local function syncUnlockElements()
+    local E=M.unlockUI
+    if not E then return end
+    local added={}
+    for i,def in ipairs(M.definitions) do
+        local elem=M.unlockElements[def.key]
+        if M:EntryEnabled(def) then
+            if not elem then
+                elem=unlockElement(E,def,i)
+                M.unlockElements[def.key]=elem
+                added[#added+1]=elem
+            end
+        elseif elem and E.UnregisterUnlockElement then
+            E:UnregisterUnlockElement(elem.key)
+            M.unlockElements[def.key]=nil
+        end
+    end
+    if #added>0 then E:RegisterUnlockElements(added,K.name) end
+end
+local function registerUnlock()
+    local E=unlockAPI()
+    if not E then return end
+    if M.unlockUI==E then
+        syncUnlockElements()
+        return E
+    end
+    M.unlockUI,M.unlockElements=E,{}
+    syncUnlockElements()
+    E:RegisterUnlockModeListener(K.name,function(active)
+        M.euiPaused=nil
+        unlockSession(active)
+    end,function(show)
+        M.euiPaused=not show
+        unlockSession(show)
+    end)
+    return E
 end
 
 function M:OpenEditor()
     if not K:CanConfigure() then K:Print(L["请脱战后编辑 UI。"]);return false end
     if self.editing then return true end
+    local E=registerUnlock()
+    if E then
+        if K.UI and K.UI.frame then K.UI.frame:Hide() end
+        E:OpenUnlockMode()
+        return true
+    end
     if not K.UI or not K.UI.CreateEditor then return false end
     K.UI:CreateEditor();self.editing=true
     self.returnPage=K.UI.current and K.UI.current~="editor" and K.UI.current or "teamBuffs"
@@ -665,7 +799,7 @@ end
 function M:CloseEditor(restore)
     if not self.editing then return end
     for _,entry in pairs(self.entries) do self:FinishEntry(entry,K:CanConfigure());entry.box:Hide() end
-    self.editing=false
+    self.editing,self.euiEditing=false,nil
     for _,c in pairs(self.controllers) do
         if c.editorAlpha~=nil then c.frame:SetAlpha(c.editorAlpha);c.editorAlpha=nil end
     end
@@ -678,7 +812,7 @@ end
 function M:ResetSelected()
     if not self.editing or not K:CanConfigure() then return end
     local entry=self.entries[self.selected];local module=entry and K[entry.def.module]
-    if module and type(module.ResetPosition)=="function" then module:ResetPosition();self:UpdateEntry(entry);K:Signal("UI_EDITOR") end
+    if module and self:EntryEnabled(entry.def) and type(module.ResetPosition)=="function" then module:ResetPosition();self:UpdateEntry(entry);K:Signal("UI_EDITOR") end
 end
 function M:Init()
     K.db.editor.texture="Solid"
@@ -689,7 +823,11 @@ function M:Init()
             lsm:Register("background","Solid",K.media.solid);lsm:Register("statusbar","Solid",K.media.solid)
         end
     end
+    K:On("PLAYER_LOGIN",self,registerUnlock)
     K:On("PLAYER_REGEN_DISABLED",self,function() if M.editing then M:CloseEditor(false) end end)
-    K:Subscribe("SETTINGS",self,function() self:SyncEntries() end)
+    K:Subscribe("SETTINGS",self,function()
+        self:SyncEntries()
+        syncUnlockElements()
+    end)
 end
 K:RegisterModule("Movers",function() M:Init() end)
