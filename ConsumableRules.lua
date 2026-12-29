@@ -193,6 +193,7 @@ R.buffItems={
     [250071]={eatSpellID=1248401,recoverySpellID=1131,buffID=1248422,level=45,name=L["冒热气的雄鹿排"],effect=L["力量提高 20 点"],icon="Interface\\Icons\\inv_misc_food_meat_cooked_01"},
     [250070]={eatSpellID=1248401,recoverySpellID=1131,buffID=1248422,level=45,name=L["熊肉普切塔"],effect=L["力量提高 20 点"],icon="Interface\\Icons\\inv_misc_food_legion_fighterchow"},
     [249870]={eatSpellID=1249925,recoverySpellID=1137,buffID=1249927,level=45,name=L["先知茶"],effect=L["治疗强度提高 44 点"],icon="Interface\\Icons\\inv_drink_15"},
+    [249876]={eatSpellID=1249919,recoverySpellID=1137,buffID=1249926,level=45,name=L["邪恶冰沙"],effect=L["精神提高 20 点"],icon=4621578},
     [21023]={eatSpellID=25660,recoverySpellID=25660,buffID=25661,level=45,name=L["迪尔格的超美味奇美拉肉片"],effect=L["耐力提高 25 点"],icon="Interface\\Icons\\inv_misc_food_65"},
     [250081]={eatSpellID=1248398,recoverySpellID=1131,buffID=1248406,level=45,name=L["蛤蜊扁面条"],effect=L["耐力提高 20 点"],icon="Interface\\Icons\\inv_misc_bowl_01"},
     [250068]={eatSpellID=1248398,recoverySpellID=1131,buffID=1248406,level=45,name=L["美味海龟肉汤"],effect=L["耐力提高 20 点"],icon="Interface\\Icons\\inv_misc_food_cooked_braisedturtle"},
@@ -212,9 +213,6 @@ R.buffItems={
     [8949]={buffID=11328,level=27,name=L["敏捷药剂"],effect=L["敏捷提高 15"],icon="Interface\\Icons\\inv_potion_93"},
     [250338]={buffID=1250941,level=55,name=L["先知药剂"],effect=L["精神提高 25，暴击提高 2%"],icon="Interface\\Icons\\inv_potion_165",covers="spirit"},
     [250348]={buffID=1250981,level=55,name=L["巨鲸药剂"],effect=L["精神提高 25，暴击提高 2%"],icon="Interface\\Icons\\inv_potion_163",covers="spirit"},
-    [250337]={buffID=1250940,level=55,name=L["夜枭药剂"],effect=L["智力提高 25，暴击提高 2%"],icon="Interface\\Icons\\inv_potion_164",covers="intellect"},
-    [9179]={buffID=11396,level=37,name=L["强效聪颖药剂"],effect=L["智力提高 25"],icon="Interface\\Icons\\inv_potion_10"},
-    [250354]={buffID=1250989,level=45,name=L["智力药剂"],effect=L["智力提高 10"],icon="Interface\\Icons\\inv_potion_44"},
     [250347]={buffID=1250979,level=55,name=L["强效精神药剂"],effect=L["精神提高 18"],icon="Interface\\Icons\\inv_potion_116"},
     [250346]={buffID=1250978,level=45,name=L["精神药剂"],effect=L["精神提高 10"],icon="Interface\\Icons\\inv_potion_115"},
     [13454]={buffID=17539,level=47,name=L["强效奥法药剂"],effect=L["法术伤害提高最多 35 点"],icon="Interface\\Icons\\inv_potion_109"},
@@ -261,7 +259,7 @@ local foods={
     spell={key="food",title=L["食物"],ids={13928,13933},buttons=2},
     agility={key="food",title=L["食物"],ids={250072,250069},buttons=2},
     strength={key="food",title=L["食物"],ids={20452,250071,250070},buttons=2},
-    heal={key="food",title=L["食物"],ids={249870},buttons=2},
+    heal={key="food",title=L["食物"],ids={249870,249876},buttons=2},
     tank={key="food",title=L["食物"],ids={21023,250081,250068},buttons=2},
 }
 
@@ -287,8 +285,7 @@ local physicalElixirs={
 local spellPower={key="spellPower",title=L["法伤药剂"],ids={13454},buttons=1,elixir=true,checklistDefault=13454}
 local chili={key="chili",title=L["龙息红椒"],ids={12217},buttons=1,showMissing=false}
 local magicElixirs={
-    {key="crit",title=L["暴击药剂"],ids={250338,250348,250337},buttons=2,elixir=true,setsRoute=true},
-    {key="intellect",title=L["智力药剂"],ids={9179,250354},buttons=2,elixir=true,attribute="intellect"},
+    {key="crit",title=L["暴击药剂"],ids={250338,250348},buttons=2,elixir=true,setsRoute=true},
     {key="spirit",title=L["精神药剂"],ids={250347,250346},buttons=2,elixir=true,attribute="spirit"},
 }
 local zanza={key="zanza",title=L["赞扎与诅咒之地"],ids={20079,8410,8412,8411,8423,8424},buttons=2,
