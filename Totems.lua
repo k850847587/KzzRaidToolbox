@@ -53,7 +53,7 @@ function T:Selection(single,shamans,warrior,hunter)
     local physical=physicalTotems()
     for _,def in ipairs(self.definitions) do
         local key=def.key
-        if key=="shout" and warrior~=false or key=="trueshot" and hunter~=false
+        if physical and (key=="shout" and warrior~=false or key=="trueshot" and hunter~=false)
             or shamans~=0 and ((key=="mana" and mana) or (physical and key=="agility" and not single)
                 or (physical and (key=="earth" or key=="windfury"))) then
             list[#list+1]=def
@@ -99,7 +99,7 @@ function T:ScanScope()
         elseif class=="WARRIOR" then self.warrior=true
         elseif class=="HUNTER" then self.hunter=true end
     end
-    self.eligible=self.shamanCount>0 or self.warrior or self.hunter
+    self.eligible=self.shamanCount>0 or self.physical and (self.warrior or self.hunter)
 end
 local function createRow(parent)
     local frame=CreateFrame("Frame",nil,parent)
