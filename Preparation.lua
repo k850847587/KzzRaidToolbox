@@ -140,7 +140,13 @@ function M:Entries(preview,auctionTargets,shoppingProfile)
         local amount=math.floor(K.Clamp(setting.amount,0,99999))
         if not setting.enabled or amount<=0 then return false end
         if auctionTargets then
-            entries[#entries+1]={id=def.id,ids=def.ids,amount=amount,kind=def.kind,name=def.name}
+            local entry={id=def.id,ids=def.ids,amount=amount,kind=def.kind,name=def.name}
+            if def.id==12451 then
+                -- Buy Winterfall E'ko for Juju Power. Only the auction list counts both.
+                entry.reward=def
+                entry.id,entry.ids,entry.name=12431,{12451,12431},L["寒水魂晶"]
+            end
+            entries[#entries+1]=entry
             return true
         end
         local item=self:Item(def);self.tracked[def.id]=true
@@ -425,4 +431,51 @@ function M:Apply()
     if not self.active then self:StopPreview();K:CancelAfter("preparation-refresh");self.queued=false end
     if InCombatLockdown() then self:Hide();self:Listen() else self:Refresh() end
 end
-K:RegisterModule("Preparation",nil,function() M:Apply() end)
+-- Winterfall E'ko is a repeatable exchange. Never pick a different quest or reward.
+local winterfallQuest=4802
+local function exchangeEko(event)
+    if not M.active or not K.db.preparation.autoWinterfall or InCombatLockdown() or IsShiftKeyDown() then return end
+    local count=stock(12431,{})
+    if not count or count<1 then return end
+    if event=="GOSSIP_SHOW" then
+        local api=C_GossipInfo
+        if not api then return end
+        for _,q in ipairs(call(api.GetActiveQuests) or {}) do
+            if q.questID==winterfallQuest and q.isComplete then
+                call(api.SelectActiveQuest,winterfallQuest)
+                return
+            end
+        end
+        for _,q in ipairs(call(api.GetAvailableQuests) or {}) do
+            if q.questID==winterfallQuest then
+                call(api.SelectAvailableQuest,winterfallQuest)
+                return
+            end
+        end
+    elseif event=="QUEST_GREETING" then
+        for i=1,number(call(GetNumActiveQuests)) or 0 do
+            if call(GetActiveQuestID,i)==winterfallQuest and select(2,call(GetActiveTitle,i)) then
+                call(SelectActiveQuest,i)
+                return
+            end
+        end
+        for i=1,number(call(GetNumAvailableQuests)) or 0 do
+            local _,_,_,_,id=call(GetAvailableQuestInfo,i)
+            if id==winterfallQuest then call(SelectAvailableQuest,i);return end
+        end
+    elseif number(call(GetQuestID))==winterfallQuest then
+        if event=="QUEST_DETAIL" then
+            call(AcceptQuest)
+        elseif event=="QUEST_PROGRESS" and call(IsQuestCompletable) then
+            call(CompleteQuest)
+        elseif event=="QUEST_COMPLETE" then
+            local choices=number(call(GetNumQuestChoices))
+            if choices==0 or choices==1 then call(GetQuestReward,choices) end
+        end
+    end
+end
+K:RegisterModule("Preparation",function()
+    for _,event in ipairs({"GOSSIP_SHOW","QUEST_GREETING","QUEST_DETAIL","QUEST_PROGRESS","QUEST_COMPLETE"}) do
+        K:On(event,M,exchangeEko)
+    end
+end,function() M:Apply() end)

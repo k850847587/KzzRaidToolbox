@@ -71,6 +71,7 @@ end
 local function matches(entry,id,name)
     if id then
         if entry.id==id then return id end
+        if entry.reward then return end
         for _,variant in ipairs(entry.ids or {}) do if variant==id then return id end end
     end
     if name and (entry.name==name or K.Preparation:Item(entry).name==name) then

@@ -22,6 +22,15 @@ function Shop:Items()
             row.amount=entry.amount
             row.need,row.bag,row.mail=stock:Remaining(entry,counts)
         end
+        if entry.reward and row then
+            local reward=prep:Item(entry.reward)
+            row.searchName=row.searchName or row.text
+            row.text,row.icon=reward.name or L["魂能之力"],reward.icon
+            row.rewardID=entry.reward.id
+            row.ready=row.ready and reward.ready
+            row.bag=counts[row.rewardID] or 0
+            row.material=counts[row.id] or 0
+        end
     end
     return items
 end
@@ -104,7 +113,7 @@ local function search(row)
         local target=info.isCommodity and buy or f.ItemBuyFrame
         local alreadyOpen=target and target:IsVisible()
         if not alreadyOpen and f.BuyTab and f.BuyTab.Click then f.BuyTab:Click() end
-        if f.SetSearchText then f:SetSearchText(row.text) end
+        if f.SetSearchText then f:SetSearchText(row.searchName or row.text) end
         if info.isCommodity and row.need>0 and display and buy.GetItemID and display.SetQuantitySelected and display.GetQuantitySelected
             and ah.GetCommoditySearchResultsQuantity then
             Shop.pending=row
@@ -127,7 +136,7 @@ local function search(row)
     end
     local api=Auctionator and Auctionator.API and Auctionator.API.v1
     if api and api.MultiSearchAdvanced then
-        api.MultiSearchAdvanced(addonName,{{searchString=row.text,isExact=true,quantity=row.need>0 and row.need or nil}})
+        api.MultiSearchAdvanced(addonName,{{searchString=row.searchName or row.text,isExact=true,quantity=row.need>0 and row.need or nil}})
         status(L["已在 Auctionator 中搜索，请核对数量。"])
     else
         status(L["物品信息暂不可用，请稍后再点。"])
@@ -271,6 +280,9 @@ local function showStock(b)
     if item.need then
         GameTooltip:AddLine(L["背包 %d  ·  待领取 %d  ·  目标 %d"]:format(item.bag,item.mail,item.amount),1,1,1)
     end
+    if item.material and item.need then
+        GameTooltip:AddLine(L["%s 背包 %d  ·  待领取 %d"]:format(item.searchName,item.material,item.mail),1,.82,.35)
+    end
     GameTooltip:Show()
 end
 
@@ -328,9 +340,13 @@ function Shop:Refresh(items)
     self.loading={}
     for _,item in ipairs(items) do
         if item.need and item.need>0 then missing=missing+1 end
-        if not item.ready then self.loading[item.id]=true end
+        if not item.ready then
+            self.loading[item.id]=true
+            if item.rewardID then self.loading[item.rewardID]=true end
+        end
         local purchased=item.mail and item.mail>0
-        if not K.db.preparation.auctionMissing or item.need~=0 or purchased then
+        local awaitingExchange=item.material and item.need and item.material>0 and item.bag<item.amount
+        if not K.db.preparation.auctionMissing or item.need~=0 or purchased or awaitingExchange then
             n=n+1
             local row=self:Row(n)
             row.item=item
@@ -342,8 +358,9 @@ function Shop:Refresh(items)
             end
             row:ClearAllPoints();row:SetPoint("TOPLEFT",0,-y);y=y+42
             row.icon:SetTexture(item.icon)
-            row.label:SetText(item.text)
-            local pending=purchased and "(+"..item.mail..")" or ""
+            row.label:SetText(item.material and (item.text.." ("..L["寒水魂晶"]..")") or item.text)
+            local extra=(item.material or 0)+(item.mail or 0)
+            local pending=extra>0 and "(+"..extra..")" or ""
             row.count:SetText((item.bag or "–")..pending.."/"..item.amount)
             if item.need==0 then row.count:SetTextColor(.4,.86,.63)
             else row.count:SetTextColor(unpack(accent)) end

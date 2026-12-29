@@ -22,7 +22,7 @@ K.defaults={schema=1,minimap={shown=true,angle=245},window={},editor={texture="S
     targetDebuffMitigation={enabled=true,order={},hidden={},locked=true,growth="RIGHT",point="LEFT",relative="CENTER",x=-420,y=20},
     totems={enabled=true,missingOnly=false,locked=true,size=31,spacing=4,growth="RIGHT",
         point="CENTER",relative="CENTER",x=0,y=-160},
-    preparation={auctionPanel=true,auctionRowHeight=39,auctionMissing=true,enabled=true,collapsed=false,locked=true,fontSize=14,columns=2,columnGap=24,showMaterials=true,
+    preparation={autoWinterfall=false,auctionPanel=true,auctionRowHeight=39,auctionMissing=true,enabled=true,collapsed=false,locked=true,fontSize=14,columns=2,columnGap=24,showMaterials=true,
         showCustom=true,showBackground=true,backgroundOpacity=18,countGap=8,custom={},
         materials={},general={},potions={},point="TOPLEFT",relative="CENTER",x=-440,y=220},
     combatTimer={enabled=true,locked=true,onlyInCombat=true,holdSeconds=5,bossPriority=true,
