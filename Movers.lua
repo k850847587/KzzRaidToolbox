@@ -255,6 +255,10 @@ function M:SampleModel(def)
         end
         local style=targetGroup(def) and K.db.targetDebuffs or db
         local size,gap=iconSize or K.Clamp(style.size,10,100),K.Clamp(style.spacing,0,40)
+        if targetGroup(def) then
+            size=math.floor(K.Clamp(style.size,16,100)+.5)
+            gap=K.Clamp(style.spacing,0,30)
+        end
         local per=def.key=="teamBuffs" and math.floor(K.Clamp(db.maxPerRow,1,K.teamBuffMaxPerLine)) or math.max(1,#items)
         local main,cross=math.min(math.max(1,#items),per),math.ceil(math.max(1,#items)/per)
         local vertical=db.growth=="UP" or db.growth=="DOWN"
@@ -513,11 +517,16 @@ function M:UpdateEntry(entry)
     local bounds=self:DrawSamples(entry) or {}
     local left,top=math.floor(bounds.left or 0),math.floor(bounds.top or 0)
     local right,bottom=math.ceil(bounds.right or w),math.ceil(bounds.bottom or h)
-    entry.boxWidth,entry.boxHeight=right-left+2*self.padding,bottom-top+2*self.padding
+    -- Icon groups share their live footprint. Timer and stack text may overhang.
+    local padding=self.padding
+    if entry.model and entry.model.kind=="icons" then
+        left,top,right,bottom,padding=0,0,w,h,0
+    end
+    entry.boxWidth,entry.boxHeight=right-left+2*padding,bottom-top+2*padding
     -- Keep the preview's logical anchor when its visible bounds are asymmetric.
     entry.boxOffsetX,entry.boxOffsetY=(left+right-w)/2,(h-top-bottom)/2
     entry.content:ClearAllPoints()
-    entry.content:SetPoint("TOPLEFT",entry.box,"TOPLEFT",self.padding-left,top-self.padding)
+    entry.content:SetPoint("TOPLEFT",entry.box,"TOPLEFT",padding-left,top-padding)
     if not entry.dragging and not (self.euiEditing and entry.box:IsShown()) then self:PlaceEntry(entry) end
     self:PaintEntry(entry)
 end
@@ -658,7 +667,7 @@ end
 -- Register the same sample boxes in EUI. The real buttons may be secure,
 -- hidden outside combat or smaller than the complete preview.
 local function unlockAPI()
-    if not K:IsLoaded("KzzEUIEnhance") or not K:IsLoaded("EllesmereUI") then return end
+    if not K:IsLoaded("EllesmereUI") then return end
     if not K:EllesmereActive() then return end
     local E=_G.EllesmereUI
     if type(E.MakeUnlockElement)~="function" or type(E.RegisterUnlockElements)~="function"
@@ -677,6 +686,7 @@ local function unlockSession(active)
     end
 end
 
+local unlockGroup=L["KZZ 打本工具箱"]
 local function unlockElement(E,def,index)
     local function current()
         -- EUI snapshots positions before it sends the session-open notification.
@@ -698,7 +708,7 @@ local function unlockElement(E,def,index)
         return {point="CENTER",relPoint="CENTER",x=x,y=y}
     end
     return E.MakeUnlockElement({
-        key="KzzRaidToolbox_"..def.key,label=def.title,group=L["KZZ 打本工具箱"],order=730+index,
+        key="KzzRaidToolbox_"..def.key,label=unlockGroup..L["："]..def.title,group=unlockGroup,order=730+index,
         noResize=true,noAnchorTo=true,noAnchorTarget=true,noInitHook=true,noSpecLayout=true,
         isHidden=hidden,
         getFrame=function()
@@ -750,11 +760,13 @@ local function syncUnlockElements()
             if not elem then
                 elem=unlockElement(E,def,i)
                 M.unlockElements[def.key]=elem
+                M.unlockKeys[elem.key]=true
                 added[#added+1]=elem
             end
         elseif elem and E.UnregisterUnlockElement then
             E:UnregisterUnlockElement(elem.key)
             M.unlockElements[def.key]=nil
+            M.unlockKeys[elem.key]=nil
         end
     end
     if #added>0 then E:RegisterUnlockElements(added,K.name) end
@@ -766,7 +778,15 @@ local function registerUnlock()
         syncUnlockElements()
         return E
     end
-    M.unlockUI,M.unlockElements=E,{}
+    M.unlockUI,M.unlockElements,M.unlockKeys=E,{},{}
+    -- EUI constrains its title to the mover width and disables wrapping by default.
+    if E._unlockAttachMover and hooksecurefunc then
+        hooksecurefunc(E,"_unlockAttachMover",function(mover,box,key)
+            if not M.unlockKeys[key] or not mover._label then return end
+            mover._label:SetWordWrap(true)
+            mover._label:SetNonSpaceWrap(true)
+        end)
+    end
     syncUnlockElements()
     E:RegisterUnlockModeListener(K.name,function(active)
         M.euiPaused=nil
