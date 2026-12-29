@@ -498,10 +498,19 @@ function M:Rectangle(def)
     return K.Number(db.x,0)+(relative[1]-.5)*sw+(.5-point[1])*w,
         K.Number(db.y,0)+(relative[2]-.5)*sh+(.5-point[2])*h,w,h
 end
+-- Keep the toolbox accent's hue at the low brightness of EUI unlock overlays.
+local accent=K.theme.accent
+local editorTint={r=accent[1]*.21,g=accent[2]*.21,b=accent[3]*.21}
+local editorOpacity=.72
 function M:PaintEntry(entry)
     local selected=self.selected==entry.def.key
+    if self.euiEditing then
+        -- EUI paints the mover over the sample, so avoid a second dark layer.
+        entry.box:SetBackdrop(nil)
+        return
+    end
     entry.box:SetBackdrop({bgFile=K.media.solid,edgeFile=K.media.solid,edgeSize=1})
-    entry.box:SetBackdropColor(0,0,0,.45)
+    entry.box:SetBackdropColor(editorTint.r,editorTint.g,editorTint.b,.95*editorOpacity)
     entry.box:SetBackdropBorderColor(unpack(selected and K.theme.accent or {.46,.26,.30,1}))
     entry.caption:SetTextColor(unpack(selected and K.theme.accent or {.88,.89,.92,1}))
 end
@@ -613,6 +622,7 @@ function M:EntryEnabled(def)
     local db=K.db[def.key]
     if not module or not db or db.enabled~=true then return false end
     if K:SuppressionReason(def.parent or def.key) then return false end
+    if def.key=="combatTimer" and module:Suppressed() then return false end
     if def.key=="dbmTimeline" and K.DBMEnhancement:TimelineSuppressed() then return false end
     if def.parent and K.db[def.parent].enabled~=true then return false end
     return true
@@ -709,7 +719,7 @@ local function unlockElement(E,def,index)
     end
     return E.MakeUnlockElement({
         key="KzzRaidToolbox_"..def.key,label=unlockGroup..L["："]..def.title,group=unlockGroup,order=730+index,
-        noResize=true,noAnchorTo=true,noAnchorTarget=true,noInitHook=true,noSpecLayout=true,
+        moverBg=editorTint,noResize=true,noAnchorTo=true,noAnchorTarget=true,noInitHook=true,noSpecLayout=true,
         isHidden=hidden,
         getFrame=function()
             if hidden() then return end
@@ -782,7 +792,9 @@ local function registerUnlock()
     -- EUI constrains its title to the mover width and disables wrapping by default.
     if E._unlockAttachMover and hooksecurefunc then
         hooksecurefunc(E,"_unlockAttachMover",function(mover,box,key)
-            if not M.unlockKeys[key] or not mover._label then return end
+            if not M.unlockKeys[key] then return end
+            if mover._bg then mover._bg:SetAlpha(editorOpacity) end
+            if not mover._label then return end
             mover._label:SetWordWrap(true)
             mover._label:SetNonSpaceWrap(true)
         end)
