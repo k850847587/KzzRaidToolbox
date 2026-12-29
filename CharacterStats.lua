@@ -1,5 +1,18 @@
 local _, K = ...
 local L = K.L
+function K:ModeForTree(c,t,power)
+    local mode="spell"
+    if c=="WARRIOR" or c=="ROGUE" or c=="DEATHKNIGHT" then mode="melee"
+    elseif c=="HUNTER" then mode=t==3 and "melee" or "ranged"
+    elseif c=="PALADIN" then mode=t==1 and "heal" or "melee"
+    elseif c=="SHAMAN" then mode=t==2 and "melee" or t==3 and "heal" or "spell"
+    elseif c=="PRIEST" then mode=(t==1 or t==2) and "heal" or "spell"
+    elseif c=="DRUID" then
+        mode=t==2 and "melee" or t==3 and "heal" or (not t and (power==1 or power==3)) and "melee" or "spell"
+    end
+    return mode
+end
+
 local shared=_G.KzzToolbox and _G.KzzToolbox~=K and _G.KzzToolbox.CharacterStats
 if shared then K.CharacterStats=shared;return end
 local D = {generation=0, dirty=true, subscribers={}, values={}, profiles={}}
@@ -71,16 +84,8 @@ function D:Detect()
     self.tree=self:TalentTree()
     self.specKey,self.specName=K.TalentIdentity:Identify(self.class,self.tree)
     local c,t=self.class,self.tree
-    local mode="spell"
-    if c=="WARRIOR" or c=="ROGUE" or c=="DEATHKNIGHT" then mode="melee"
-    elseif c=="HUNTER" then mode=t==3 and "melee" or "ranged"
-    elseif c=="PALADIN" then mode=t==1 and "heal" or "melee"
-    elseif c=="SHAMAN" then mode=t==2 and "melee" or t==3 and "heal" or "spell"
-    elseif c=="PRIEST" then mode=(t==1 or t==2) and "heal" or "spell"
-    elseif c=="DRUID" then
-        local power=number(call(UnitPowerType,"player"))
-        mode=t==2 and "melee" or t==3 and "heal" or (not t and (power==1 or power==3)) and "melee" or "spell"
-    end
+    local power=c=="DRUID" and not t and number(call(UnitPowerType,"player"))
+    local mode=K:ModeForTree(c,t,power)
     self.autoMode=mode
     self.mode=mode
     self.school=c=="MAGE" and (t==2 and 3 or t==3 and 5 or 7)

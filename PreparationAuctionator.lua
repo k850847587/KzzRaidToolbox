@@ -81,7 +81,8 @@ end
 function A:RecordPurchase(id,quantity,name,source)
     id,quantity=K.Number(id,0),K.Number(quantity,0)
     if (id<=0 and not name) or quantity<=0 or not self:Eligible() then return end
-    for _,entry in ipairs(K.Preparation:Entries(false,true)) do
+    local shop=K.PreparationShop
+    for _,entry in ipairs(K.Preparation:Entries(false,true,shop and shop.preview)) do
         local item=matches(entry,id>0 and id or nil,name)
         if item then
             local added=unmatched(item,quantity,source or (name and "chat" or "event"))

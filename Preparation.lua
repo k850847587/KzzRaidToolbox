@@ -55,19 +55,22 @@ function K:EngineeringRank()
     end
     return 0
 end
+local function buildDrugs(profile,role)
+    local level=number(call(UnitLevel,"player")) or 0
+    local weapons,C={},K.ConsumableRules
+    if C then
+        for _,slot in ipairs(C.weaponSlots) do
+            local weapon=C:WeaponItem(slot)
+            if weapon then weapons[#weapons+1]=weapon end
+        end
+    end
+    return K.PreparationRules:DrugDefs(profile,role,level,weapons,K:EngineeringRank()>0)
+end
 function M:DrugDefs()
     local profile,role=self:Context()
     if not profile or not profile.class or not role then return {} end
     if not self.drugDefs and not InCombatLockdown() then
-        local level=number(call(UnitLevel,"player")) or 0
-        local weapons,C={},K.ConsumableRules
-        if C then
-            for _,slot in ipairs(C.weaponSlots) do
-                local weapon=C:WeaponItem(slot)
-                if weapon then weapons[#weapons+1]=weapon end
-            end
-        end
-        self.drugDefs=K.PreparationRules:DrugDefs(profile,role,level,weapons,K:EngineeringRank()>0)
+        self.drugDefs=buildDrugs(profile,role)
     end
     return self.drugDefs or {}
 end
@@ -118,8 +121,12 @@ function M:StockCount(def,counts)
     end
     return total
 end
-function M:Entries(preview,auctionTargets)
-    local profile,role=self:Context();local entries={}
+function M:Entries(preview,auctionTargets,shoppingProfile)
+    local profile,role
+    if auctionTargets and shoppingProfile then
+        profile=shoppingProfile;role=K.PreparationRules:Role(profile)
+    else profile,role=self:Context() end
+    local entries={}
     local R=K.PreparationRules
     if not auctionTargets then self.tracked={} end
     local counts={}
@@ -164,7 +171,8 @@ function M:Entries(preview,auctionTargets)
     shown=0
     if role and class then
         local potionKey=R:PotionKey(profile,role)
-        for _,def in ipairs(self:DrugDefs()) do
+        local defs=shoppingProfile and buildDrugs(profile,role) or self:DrugDefs()
+        for _,def in ipairs(defs) do
             local heading=category~=def.kind and def.kind
             if add(def,R:Setting("potions",potionKey,def),shown+1,heading) then
                 category=def.kind;shown=shown+1

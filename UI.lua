@@ -190,7 +190,7 @@ local function scrollFrame(parent)
     bar:SetScript("OnMouseWheel",function(_,delta) f:Wheel(delta) end)
     return f
 end
-local function dropdown(parent,entries,get,set,width,name)
+local function dropdown(parent,entries,get,set,width,name,isolated)
     width=width or 340
     local b=button(parent,"",width,function() end)
     b.label:ClearAllPoints();b.label:SetJustifyH("LEFT");b.label:SetPoint("LEFT",10,0);b.label:SetWidth(width-40);b.label:SetWordWrap(false)
@@ -213,7 +213,7 @@ local function dropdown(parent,entries,get,set,width,name)
                 row=button(content,"",width-32,function() end);popup.rows[i]=row
                 row:SetHeight(26);row:SetPoint("TOPLEFT",0,-(i-1)*28)
                 row.label:ClearAllPoints();row.label:SetJustifyH("LEFT");row.label:SetPoint("LEFT",8,0);row.label:SetWidth(width-50);row.label:SetWordWrap(false)
-                row:SetScript("OnClick",function() popup:Hide();set(row.value);U:Refresh() end)
+                row:SetScript("OnClick",function() popup:Hide();set(row.value);if not isolated then U:Refresh() end end)
             end
             row.value=entry.value;row.label:SetText(entry.label);row.selected=entry.value==selected;paint(row);row:Show()
         end
@@ -239,7 +239,7 @@ local function dropdown(parent,entries,get,set,width,name)
     end)
     b:HookScript("OnHide",function() popup:Hide() end)
     if UISpecialFrames then table.insert(UISpecialFrames,popupName) end
-    b.refresh();U.refreshers[#U.refreshers+1]=b.refresh
+    b.refresh();if not isolated then U.refreshers[#U.refreshers+1]=b.refresh end
     return b
 end
 U.widgets={panel=panel,font=font,button=button,checkbox=checkbox,slider=slider,dropdown=dropdown,
@@ -1090,9 +1090,11 @@ local function preparationModule(parent)
 end
 function U:BuildPreparation(parent)
     local M=preparationModule(parent);if not M then return end
-    self:Check(parent,L["在拍卖行旁显示采购清单"],function() return K.db.preparation.auctionPanel end,
-        function(v) K.db.preparation.auctionPanel=v;K.PreparationShop:Refresh() end,
-        L["点击物品搜索并按缺口填写数量，确认价格后自行购买。"])
+    self:Check(parent,L["显示拍卖行采购清单按钮"],function() return K.db.preparation.auctionPanel end,
+        function(v) K.db.preparation.auctionPanel=v;K.PreparationShop:UpdateToggle() end,
+        L["点击拍卖行顶部的按钮打开清单，可预览另一套天赋的药剂需求。调整行高可等比缩放整个清单。"])
+    self:Range(parent,L["采购清单行高"],function() return K.db.preparation.auctionRowHeight end,
+        function(v) K.db.preparation.auctionRowHeight=v;K.PreparationShop:Refresh() end,26,60)
     self:Check(parent,L["展开材料清单"],function() return not K.db.preparation.collapsed end,
         function(v) K.db.preparation.collapsed=not v;M:Refresh() end,
         L["点击游戏界面上的「材料清单」标题也可以展开或收起。"])
