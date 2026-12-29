@@ -363,7 +363,7 @@ function Shop:Queue()
     if self.open then K:After("shop-refresh",.1,function() self:Refresh() end) end
 end
 function Shop:Close()
-    self.open,self.selected,self.loading=nil,nil,nil
+    self.open,self.selected,self.loading=false,nil,nil
     K:CancelAfter("shop-builds")
     self.slot,self.preview,self.choices,self.alt=nil,nil,nil,nil
     K:CancelAfter("shop-refresh")
@@ -435,6 +435,8 @@ function Shop:UpdateToggle()
     end
     placeToggle(self.toggle,parent)
     self.toggle:Show()
+    -- nil means first display this visit. Respect a manual close on delayed layout updates.
+    if self.open==nil then self:Open();return end
     self.toggle.selected=self.open==true
     K.UI.widgets.paint(self.toggle)
 end
@@ -467,7 +469,8 @@ K:RegisterModule("PreparationShop",function()
     end)
     K:On("AUCTION_HOUSE_CLOSED",Shop,function()
         Shop.atAuction=nil;K:CancelAfter("shop-toggle")
-        Shop:Close();Shop:UpdateToggle()
+        Shop:Close();Shop.open=nil
+        Shop:UpdateToggle()
     end)
     K:On("PLAYER_REGEN_DISABLED",Shop,function() if Shop.atAuction then Shop:UpdateToggle() end end)
     K:On("PLAYER_REGEN_ENABLED",Shop,function()

@@ -1090,9 +1090,9 @@ local function preparationModule(parent)
 end
 function U:BuildPreparation(parent)
     local M=preparationModule(parent);if not M then return end
-    self:Check(parent,L["显示拍卖行采购清单按钮"],function() return K.db.preparation.auctionPanel end,
+    self:Check(parent,L["启用拍卖行采购清单"],function() return K.db.preparation.auctionPanel end,
         function(v) K.db.preparation.auctionPanel=v;K.PreparationShop:UpdateToggle() end,
-        L["点击拍卖行顶部的按钮打开清单，可预览另一套天赋的药剂需求。调整行高可等比缩放整个清单。"])
+        L["打开拍卖行时自动展开清单，点击顶部按钮可收起或展开。可预览另一套天赋的药剂需求，调整行高可等比缩放整个清单。"])
     self:Range(parent,L["采购清单行高"],function() return K.db.preparation.auctionRowHeight end,
         function(v) K.db.preparation.auctionRowHeight=v;K.PreparationShop:Refresh() end,26,60)
     self:Check(parent,L["展开材料清单"],function() return not K.db.preparation.collapsed end,
