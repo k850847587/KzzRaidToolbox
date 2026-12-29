@@ -194,9 +194,14 @@ function B:BuildRoster()
     for guid in pairs(self.lastSent) do if not guids[guid] then self.lastSent[guid]=nil end end
     self:WatchProfile()
 end
+local healerClasses={DRUID=true,PRIEST=true,PALADIN=true,SHAMAN=true}
+local function singleBlessing(mode)
+    return mode=="heal" and "wisdom" or "kings"
+end
 function B:WatchProfile()
-    if not self.dormant and (self.classes.PALADIN or 0)>=2
-        and not (casterClasses[self.playerClass] or noManaClasses[self.playerClass]) and not suspended() then
+    local paladins=self.classes.PALADIN or 0
+    local needsProfile=healerClasses[self.playerClass] or self.playerClass=="HUNTER" and paladins>=2
+    if not self.dormant and paladins>0 and needsProfile and not suspended() then
         if not self.onProfile then self.onProfile=function()
             if not B.active or B.paused or B.dormant or suspended() then return end
             local mode=D:GetProfile().autoMode
@@ -215,7 +220,9 @@ function B:Selection()
     local physical=needsBuff("might",self.playerClass,self.mode)
     for _,def in ipairs(definitions) do
         local include=(self.classes or {})[def.class]
-        if def.key=="might" then include=paladins>=2
+        if def.class=="PALADIN" and paladins==1 then
+            include=def.key==singleBlessing(self.mode)
+        elseif def.key=="might" then include=paladins>=2
         elseif def.key=="wisdom" then include=paladins>=3 or paladins==2 and not physical end
         if include and include~=0 and needsBuff(def.key,self.playerClass,self.mode) then list[#list+1]=def end
     end
@@ -402,7 +409,7 @@ function B:Recipient(def)
     if def.class=="PALADIN" then
         if not self.rosterComplete then return nil,L["队伍名单尚未完整，暂时无法确认祝福提供者。"] end
         if self.onlyPaladin then
-            if def.key~="kings" then return nil,L["单骑士时仅请求王者祝福。"] end
+            if def.key~=singleBlessing(self.mode) then return nil,L["单骑士时治疗只请求智慧，其他天赋只请求王者。"] end
             local member=self.onlyPaladin
             if member.online and member.name then return member,nil,L["单骑士"] end
             return nil,L["队内骑士暂时无法联系。"]
