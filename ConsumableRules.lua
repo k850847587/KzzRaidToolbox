@@ -216,6 +216,7 @@ R.buffItems={
     [250347]={buffID=1250979,level=55,name=L["强效精神药剂"],effect=L["精神提高 18"],icon="Interface\\Icons\\inv_potion_116"},
     [250346]={buffID=1250978,level=45,name=L["精神药剂"],effect=L["精神提高 10"],icon="Interface\\Icons\\inv_potion_115"},
     [13454]={buffID=17539,level=47,name=L["强效奥法药剂"],effect=L["法术伤害提高最多 35 点"],icon="Interface\\Icons\\inv_potion_109"},
+    [250333]={buffID=1250926,level=55,name=L["强效牧师药剂"],effect=L["治疗强度提高 40 点"],icon=134777},
     [20079]={buffID=24382,level=55,name=L["赞扎之魂"],effect=L["精神和耐力各提高 50"],icon="Interface\\Icons\\inv_potion_30"},
     [8410]={buffID=10667,level=0,name=L["土狼兴奋剂"],effect=L["力量提高 25"],icon="Interface\\Icons\\inv_stone_15"},
     [8412]={buffID=10669,level=0,name=L["厚甲蝎药粉"],effect=L["敏捷提高 25"],icon="Interface\\Icons\\inv_misc_dust_02"},
@@ -283,6 +284,7 @@ local physicalElixirs={
     {key="agility",title=L["敏捷药剂"],ids={9187,250328,8949},buttons=2,elixir=true,attribute="agility"},
 }
 local spellPower={key="spellPower",title=L["法伤药剂"],ids={13454},buttons=1,elixir=true,checklistDefault=13454}
+local healingPower={key="spellPower",title=L["法伤药剂"],ids={250333},buttons=1,elixir=true,checklistDefault=250333}
 local chili={key="chili",title=L["龙息红椒"],ids={12217},buttons=1,showMissing=false}
 local magicElixirs={
     {key="crit",title=L["暴击药剂"],ids={250338,250348},buttons=2,elixir=true,setsRoute=true},
@@ -347,7 +349,7 @@ function R:BuffGroups(profile,natural,forChecklist)
         if enhancement then groups[#groups+1]=spellPower end
         for _,group in ipairs(physicalElixirs) do groups[#groups+1]=group end
     elseif mode=="spell" or mode=="heal" then
-        if mode=="spell" then groups[#groups+1]=spellPower end
+        groups[#groups+1]=mode=="heal" and healingPower or spellPower
         for _,group in ipairs(magicElixirs) do groups[#groups+1]=group end
     end
     groups[#groups+1]=defense

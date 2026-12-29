@@ -178,6 +178,7 @@ local preset={
                 [249870]={["amount"]=40,["defaultAmount"]=40,["enabled"]=true,["monitorAdded"]=true},
                 [249876]={["amount"]=40,["defaultAmount"]=40,["enabled"]=false,["monitorAdded"]=true},
                 [250329]={["amount"]=40,["defaultAmount"]=40,["enabled"]=false,["monitorAdded"]=true},
+                [250333]={["amount"]=40,["defaultAmount"]=40,["enabled"]=true,["monitorAdded"]=true},
                 [250338]={["amount"]=40,["defaultAmount"]=40,["enabled"]=true,["monitorAdded"]=true},
                 [250341]={["amount"]=40,["defaultAmount"]=40,["enabled"]=true,["monitorAdded"]=true},
                 [250346]={["amount"]=40,["defaultAmount"]=40,["enabled"]=false,["monitorAdded"]=true},
