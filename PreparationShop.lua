@@ -70,11 +70,11 @@ local function fillQuantity()
     local wanted
     for _,row in ipairs(Shop:Items()) do
         if row.id==task.id then
-            if row.need and row.need>0 then wanted=math.min(quantity,row.need) end
+            if row.need and row.need>0 then wanted=stock:PurchaseQuantity(row.id,row.need,quantity) end
             break
         end
     end
-    if not wanted then status(L["请在拍卖行核对数量。"]);return end
+    if not wanted or wanted==0 then status(L["请在拍卖行核对数量。"]);return end
     local display=f.BuyDisplay
     -- A price refresh should never overwrite a quantity already edited by the player.
     local previous=display:GetQuantitySelected()
