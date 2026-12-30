@@ -70,7 +70,7 @@ local function fillQuantity()
     local wanted
     for _,row in ipairs(Shop:Items()) do
         if row.id==task.id then
-            if row.need and row.need>0 then wanted=stock:PurchaseQuantity(row.id,row.need,quantity) end
+            if row.need and row.need>0 then wanted=math.min(quantity,row.need) end
             break
         end
     end

@@ -39,19 +39,17 @@ function A:Unclaimed(id,stock)
     return receipt.amount
 end
 
--- Winterfall and Frostmaul E'ko are turned in three at a time.
-function A:PurchaseQuantity(id,need,available)
-    local batch=(id==12431 or id==12436) and 3 or 1
-    local wanted=math.ceil(need/batch)*batch
-    if available and wanted>available then
-        return math.floor(available/batch)*batch
-    end
-    return wanted
-end
-
 function A:Remaining(entry,counts)
     local stock=K.Preparation:StockCount(entry,counts)
     if stock==nil then return end
+    -- Each E'ko turn-in needs three crystals. Use loose crystals toward the next batch.
+    if entry.reward then
+        local finished=counts[entry.reward.id]
+        local crystals=counts[entry.id]
+        local pending=self:Unclaimed(entry.id,crystals)
+        local batches=math.ceil((entry.amount-finished)/3)
+        return math.max(0,batches*3-crystals-pending),math.floor(stock),pending
+    end
     local bought=0
     if entry.ids then
         for _,id in ipairs(entry.ids) do bought=bought+self:Unclaimed(id,counts[id]) end
@@ -59,7 +57,7 @@ function A:Remaining(entry,counts)
         bought=self:Unclaimed(entry.id,stock)
     end
     local need=math.max(0,entry.amount-math.floor(stock)-bought)
-    return self:PurchaseQuantity(entry.id,need),math.floor(stock),bought
+    return need,math.floor(stock),bought
 end
 
 -- One transaction may produce a success, an item event and a system
