@@ -113,9 +113,7 @@ function K:IsLoaded(name)
 end
 
 function K:SuppressionReason(key)
-    if key=="dbmEnhancement" and self:IsLoaded("BigWigs") then
-        return L["BigWigs 已加载，DBM 增强已自动暂停。"]
-    elseif key=="trinkets" and self:IsLoaded("RurutiaSA_Trinkets") then
+    if key=="trinkets" and self:IsLoaded("RurutiaSA_Trinkets") then
         local db=_G.RurutiaSA_TrinketsDB
         if not (db and db.options and db.options.enabled==false) then
             return L["露露饰品监控已启用，饰品监控已自动暂停。"]

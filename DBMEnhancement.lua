@@ -1,6 +1,6 @@
 local _, K = ...
 local L = K.L
-local Enhancement = { timers = {}, hiddenDBM = {}, hiddenNative = {}, previews = {} }
+local Enhancement = { timers = {}, bigWigsBars = {}, bigWigsSerial = 0, hiddenBars = {}, hiddenNative = {}, previews = {} }
 K.DBMEnhancement = Enhancement
 
 K.defaults.dbmEnhancement = K.Merge(K.defaults.dbmEnhancement or {}, { enabled = true, hideDBM = true, autoRole = false })
@@ -39,7 +39,7 @@ local views = {
     { key = "dbmTimeline", module = "DBMTimeline", title = L["DBM 竖向时间轴"] },
     { key = "dbmFullTimers", module = "DBMFullTimers", title = L["DBM 全程计时条"] },
 }
-local hookedDBM, hookedNative = {}, {}
+local hookedBars, hookedNative = {}, {}
 
 function Enhancement:TimelineSuppressed()
     local api = _G.RurutiaTimelineAPI
@@ -114,10 +114,41 @@ local function timerColor(record)
     return fallbackColor
 end
 
-function Enhancement:ReadTimers()
-    local timers, rest = {}, nil
+-- Forever's Bars plugin publishes the running CandyBar after applying its style.
+-- Read it directly so pause, resume, extensions and emphasis follow the source.
+function Enhancement:ReadBigWigsTimers(timers)
+    local countdown
+    for bar, record in pairs(self.bigWigsBars) do
+        if not bar.running then
+            self.bigWigsBars[bar] = nil
+        else
+            local remaining, total = K.Number(bar:GetRemainingTime()), K.Number(bar.totalDuration)
+            if remaining and total and total > 0 and remaining >= 0 then
+                if record.kind then
+                    if remaining > 0 then countdown = countdownRow(record.kind, remaining, total) end
+                else
+                    local color = fallbackColor
+                    local fill = bar.candyBarBar
+                    if fill and fill.GetStatusBarColor then
+                        local r, g, b = fill:GetStatusBarColor()
+                        if K.Number(r) and K.Number(g) and K.Number(b) then color = { r, g, b, 1 } end
+                    end
+                    timers[#timers + 1] = {
+                        id = record.id, title = record.title, icon = record.icon, color = color,
+                        remaining = remaining, earliest = remaining, total = total,
+                        paused = bar.paused == true, source = bar,
+                    }
+                end
+            end
+        end
+    end
+    return countdown
+end
+
+function Enhancement:ReadDBMTimers(timers)
     local dbt = _G.DBT
-    if not dbt or not dbt.GetBar then return timers end
+    if not dbt or not dbt.GetBar then return end
+    local rest
     for id, record in pairs(self.timers) do
         local bar = dbt:GetBar(id)
         if not bar or bar ~= record.bar or bar.dead or not K.Plain(bar.isSecret) or bar.isSecret then
@@ -141,11 +172,18 @@ function Enhancement:ReadTimers()
             end
         end
     end
+    return rest
+end
+
+function Enhancement:ReadTimers()
+    local timers = {}
+    local rest = self:ReadDBMTimers(timers)
+    local bigWigsCountdown = self:ReadBigWigsTimers(timers)
     table.sort(timers, function(a, b)
         if a.earliest == b.earliest then return a.id < b.id end
         return a.earliest < b.earliest
     end)
-    return timers, rest
+    return timers, bigWigsCountdown or rest
 end
 
 local function plainTitle(title)
@@ -522,21 +560,25 @@ local function canMask(frame)
     return frame and (not frame.IsProtected or not frame:IsProtected())
 end
 
-function Enhancement:SyncDBMBars(wanted)
-    for frame, state in pairs(self.hiddenDBM) do
-        if not wanted[frame] then
-            self.hiddenDBM[frame] = nil
-            frame:SetAlpha(state.alpha)
-            if frame.EnableMouse then frame:EnableMouse(state.mouse) end
-        end
+function Enhancement:RestoreSourceBar(frame)
+    local state = self.hiddenBars[frame]
+    if not state then return end
+    self.hiddenBars[frame] = nil
+    frame:SetAlpha(state.alpha)
+    if frame.EnableMouse then frame:EnableMouse(state.mouse) end
+end
+
+function Enhancement:SyncSourceBars(wanted)
+    for frame in pairs(self.hiddenBars) do
+        if not wanted[frame] then self:RestoreSourceBar(frame) end
     end
     for frame in pairs(wanted) do
-        if not self.hiddenDBM[frame] and canMask(frame) then
+        if not self.hiddenBars[frame] and canMask(frame) then
             local state = { alpha = K.Number(frame:GetAlpha(), 1), mouse = frame.IsMouseEnabled and frame:IsMouseEnabled() or false }
-            self.hiddenDBM[frame] = state
-            if not hookedDBM[frame] then
+            self.hiddenBars[frame] = state
+            if not hookedBars[frame] then
                 hooksecurefunc(frame, "SetAlpha", function(owner, alpha)
-                    local masked = self.hiddenDBM[owner]
+                    local masked = self.hiddenBars[owner]
                     if not masked or masked.changing or self:TimelineSuppressed() then return end
                     masked.alpha = K.Number(alpha, masked.alpha)
                     masked.changing = true
@@ -545,7 +587,7 @@ function Enhancement:SyncDBMBars(wanted)
                 end)
                 if frame.EnableMouse then
                     hooksecurefunc(frame, "EnableMouse", function(owner, enabled)
-                        local masked = self.hiddenDBM[owner]
+                        local masked = self.hiddenBars[owner]
                         if not masked or masked.changing or self:TimelineSuppressed() then return end
                         if K.Plain(enabled) then masked.mouse = enabled == true end
                         masked.changing = true
@@ -553,7 +595,7 @@ function Enhancement:SyncDBMBars(wanted)
                         masked.changing = false
                     end)
                 end
-                hookedDBM[frame] = true
+                hookedBars[frame] = true
             end
             state.changing = true
             frame:SetAlpha(0)
@@ -596,7 +638,7 @@ end
 function Enhancement:HideNativePullNumbers(timer, ...)
     local db = K.db.dbmCountdown
     local party = self.party
-    if K:SuppressionReason("dbmEnhancement") or not (db.enabled and db.hidePullNumbers and K.db.dbmEnhancement.enabled and not K.Movers.editing
+    if not (db.enabled and db.hidePullNumbers and K.db.dbmEnhancement.enabled and not K.Movers.editing
         and party and party.kind == "pull") then return end
     if not canMask(timer) or not K.Plain(timer.type) or timer.type ~= playerCountdown
         or not K.Plain(timer.anchorCenter) or not timer.anchorCenter then return end
@@ -619,15 +661,14 @@ function Enhancement:Refresh(reanchor)
     local suppressedTimeline = self:TimelineSuppressed()
     local compatibilityChanged = self.rurutiaActive ~= suppressedTimeline
     self.rurutiaActive = suppressedTimeline
-    local paused = K:SuppressionReason("dbmEnhancement")
-    local live = not paused and K.db.dbmEnhancement.enabled and not K.Movers.editing
+    local live = K.db.dbmEnhancement.enabled and not K.Movers.editing
     local enabledCountdown = live and K.db.dbmCountdown.enabled
     local enabledTimeline = live and K.db.dbmTimeline.enabled and not suppressedTimeline
     local enabledFull = live and K.db.dbmFullTimers.enabled
     if self.party and self.party.finish <= now then self.party = nil end
     local party = enabledCountdown and self.party or nil
-    local timers, dbmBreak = self:ReadTimers()
-    local countdown = party and countdownRow(party.kind, party.finish - now, party.total) or (enabledCountdown and dbmBreak)
+    local timers, addonCountdown = self:ReadTimers()
+    local countdown = party and countdownRow(party.kind, party.finish - now, party.total) or (enabledCountdown and addonCountdown)
     local selected = {}
     local timeline = layout(views[2], enabledTimeline and timers or {}, selected)
     local full = {}
@@ -638,9 +679,9 @@ function Enhancement:Refresh(reanchor)
     end
     local models = { layout(views[1], countdown and { countdown } or {}), timeline, layout(views[3], full) }
     local wanted = {}
-    -- RTL controls native DBM bar visibility while its timeline is enabled.
+    -- RTL controls native DBM and BigWigs bar visibility while its timeline is enabled.
     -- Sharing the alpha/mouse hooks would cause each addon to save the other's masked state.
-    if not paused and K.db.dbmEnhancement.hideDBM and not suppressedTimeline then
+    if live and K.db.dbmEnhancement.hideDBM and not suppressedTimeline then
         -- The full timer view keeps overflow in its ordered queue until a row is available.
         local covered = enabledFull and timers or timeline.items
         for _, timer in ipairs(covered) do
@@ -649,7 +690,7 @@ function Enhancement:Refresh(reanchor)
     end
     for index, view in ipairs(views) do
         local db = K.db[view.key]
-        local suppressed = paused or view.key == "dbmTimeline" and suppressedTimeline
+        local suppressed = view.key == "dbmTimeline" and suppressedTimeline
         local finish = self.previews[view.key]
         if finish and (finish <= now or suppressed) then self.previews[view.key] = nil; finish = nil end
         local unlocked = not suppressed and not db.locked and K:CanConfigure() and not K.Movers.editing
@@ -664,10 +705,10 @@ function Enhancement:Refresh(reanchor)
         end
         paintView(view, model, unlocked, reanchor)
     end
-    self:SyncDBMBars(wanted)
+    self:SyncSourceBars(wanted)
     self:SyncNativeBar(K.db.dbmCountdown.hideNative and party)
-    local watchingDBM = (enabledTimeline or enabledFull or enabledCountdown) and next(self.timers)
-    local updating = (enabledCountdown and self.party) or watchingDBM or next(self.previews)
+    local watchingTimers = (enabledTimeline or enabledFull or enabledCountdown) and (next(self.timers) or next(self.bigWigsBars))
+    local updating = (enabledCountdown and self.party) or watchingTimers or next(self.previews)
     self.control:SetScript("OnUpdate", updating and self.update or nil)
     if compatibilityChanged then
         local editor = K.Movers.editing and K.Movers.entries.dbmTimeline
@@ -718,7 +759,7 @@ end
 
 local function autoRoleEnabled()
     local db = K.db and K.db.dbmEnhancement
-    return db and db.enabled and db.autoRole and not K:SuppressionReason("dbmEnhancement")
+    return db and db.enabled and db.autoRole
 end
 
 local function canSetRole()
@@ -808,8 +849,37 @@ function Enhancement:BindAutoRole(dbm)
     end
 end
 
+function Enhancement:BindBigWigs()
+    local loader = _G.BigWigsLoader
+    if not loader or not loader.RegisterMessage then return end
+    -- BigWigs_Plugins loads on demand. Release the frame before CandyBar recycles it.
+    if not self.candyBound and _G.LibStub then
+        local candy = LibStub("LibCandyBar-3.0", true)
+        if candy and candy.RegisterCallback then
+            candy.RegisterCallback(self, "LibCandyBar_Stop", function(_, bar)
+                if not self.bigWigsBars[bar] then return end
+                self.bigWigsBars[bar] = nil
+                self:RestoreSourceBar(bar)
+                self:Refresh()
+            end)
+            self.candyBound = true
+        end
+    end
+    if self.bigWigsBound then return end
+    self.bigWigsBound = true
+    loader.RegisterMessage(self, "BigWigs_BarCreated", function(_, _, bar, module, _, title, duration, icon)
+        if not bar or not bar.GetRemainingTime or not readableString(title) or not K.Number(duration) then return end
+        local name = module and module.moduleName
+        local kind = name == "Pull" and "pull" or name == "Break" and "break" or nil
+        self.bigWigsSerial = self.bigWigsSerial + 1
+        self.bigWigsBars[bar] = {
+            id = "BigWigs:" .. self.bigWigsSerial, title = title, icon = texture(icon), kind = kind,
+        }
+        self:Refresh()
+    end)
+end
+
 function Enhancement:BindDBM()
-    if K:SuppressionReason("dbmEnhancement") then return end
     local dbm, dbt = _G.DBM, _G.DBT
     self:BindAutoRole(dbm)
     if self.dbm or not dbm or not dbm.RegisterCallback or not dbt or not dbt.GetBar then return end
@@ -874,7 +944,6 @@ function Enhancement:BindDBM()
 end
 
 function Enhancement:Preview(key)
-    if K:SuppressionReason("dbmEnhancement") then return end
     if key == "dbmTimeline" and self:TimelineSuppressed() then return end
     self.previews[key] = GetTime() + 8
     self:Refresh()
@@ -898,16 +967,15 @@ function Enhancement:Init()
     self:Create()
     self:BindRurutiaTimeline()
     self:BindDBM()
+    self:BindBigWigs()
     if type(StartTimer_SetTexNumbers) == "function" then
         hooksecurefunc("StartTimer_SetTexNumbers", function(timer, ...)
             self:HideNativePullNumbers(timer, ...)
         end)
     end
     K:On("ADDON_LOADED", self, function(_, name)
-        if name == "BigWigs" then
-            self:Refresh(true)
-            if K.Movers.editing then K.Movers:SyncEntries() end
-            if K.UI.frame and K.UI.frame:IsShown() then K.UI:Refresh() end
+        if name == "BigWigs" or name == "BigWigs_Plugins" then
+            self:BindBigWigs()
         elseif name == "DBM-Core" then
             self:BindDBM()
         elseif name == "Rurutia_Timeline" then
@@ -957,7 +1025,7 @@ for _, view in ipairs(views) do
     table.insert(K.Movers.definitions, { key = view.key, title = view.title, module = view.module, parent = "dbmEnhancement" })
     function view:Create() Enhancement:Create() end
     function view:EditorModel()
-        if K:SuppressionReason("dbmEnhancement") or self.key == "dbmTimeline" and Enhancement:TimelineSuppressed() then return layout(self, {}) end
+        if self.key == "dbmTimeline" and Enhancement:TimelineSuppressed() then return layout(self, {}) end
         return layout(self, samples(self, GetTime()))
     end
     function view:DrawEditor(entry, bounds)
@@ -993,6 +1061,7 @@ end
 K:RegisterModule("DBMEnhancement", function() Enhancement:Init() end, function()
     Enhancement:BindRurutiaTimeline()
     Enhancement:BindDBM()
+    Enhancement:BindBigWigs()
     Enhancement:QueueAutoRole()
     Enhancement:Refresh(true)
 end)

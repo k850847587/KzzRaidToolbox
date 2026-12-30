@@ -1503,12 +1503,12 @@ function U:BuildDBMCountdown(parent)
     local module, db, common = K.DBMEnhancement, K.db.dbmCountdown, K.db.dbmEnhancement
     dbmCheck(self, parent, common, "autoRole", L["自动职责"],
         L["开启后接管 DBM 自动职责。登录、重载、重新开启或切换天赋后，首次可设置队伍职责时各执行一次。治疗天赋设为治疗，其余设为输出。之后可手动调整。"])
-    local hideDBM = self:Check(parent, L["隐藏已替换的 DBM 技能条"],
+    local hideDBM = self:Check(parent, L["隐藏已替换的 DBM / BigWigs 技能条"],
         function() return not module:TimelineSuppressed() and common.hideDBM end,
         function(value)
             if not module:TimelineSuppressed() then common.hideDBM = value; module:Refresh(true) end
-        end, L["使用全程计时条时，超出显示上限的计时会在 KZZ 等待空位。仅使用竖向时间轴时，隐藏轴上正在显示的对应 DBM 条。"]
-            .. "\n" .. L["露露轻量时间轴启用时，由露露管理原生 DBM 条的显隐。"])
+        end, L["同时适用于 DBM 和 BigWigs。全程计时条超出上限时排队显示。只开竖向时间轴时，仅隐藏已上轴的原生条。"]
+            .. "\n" .. L["露露轻量时间轴开启时，KZZ 只暂停竖向时间轴。全程计时条继续显示，原生条由露露管理。"])
     self.refreshers[#self.refreshers + 1] = function() enabled(hideDBM, not module:TimelineSuppressed()) end
     dbmCheck(self, parent, db, "enabled", L["显示开怪与休息倒计时"])
     dbmCheck(self, parent, db, "hideNative", L["隐藏暴雪队伍倒计时进度条"],
@@ -1857,7 +1857,7 @@ local pages={
         {key="combatTimer",name=L["战斗计时"],build="BuildConvenienceCombatTimer"}}},
 }
 if K.DBMEnhancement then
-    table.insert(pages, {key="dbmEnhancement",module="DBMEnhancement",switchLabel=L["启用 DBM 增强"],name=L["DBM 增强"],description=L["组队倒计时与 DBM 技能计时"],tabs={
+    table.insert(pages, {key="dbmEnhancement",module="DBMEnhancement",switchLabel=L["启用 DBM 增强"],name=L["DBM 增强"],description=L["组队倒计时与 DBM、BigWigs 技能计时"],tabs={
         {key="countdown",name=L["开怪与休息"],build="BuildDBMCountdown"},
         {key="timeline",name=L["竖向时间轴"],build="BuildDBMTimeline"},
         {key="full",name=L["全程计时条"],build="BuildDBMFullTimers"}}})
