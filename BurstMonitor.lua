@@ -13,12 +13,27 @@ function M:Create()
         L["爆发监控"],"KzzRaidToolboxBurstMover",function() return not InCombatLockdown() end)
 end
 
+-- Keep the hover border above the cooldown swipe without intercepting clicks.
+local function addHoverBorder(button,overlay)
+    local border=CreateFrame("Frame",nil,overlay,"BackdropTemplate")
+    border:SetAllPoints(button)
+    border:SetBackdrop({edgeFile=K.media.solid,edgeSize=2})
+    border:SetBackdropBorderColor(1,1,1,1)
+    border:EnableMouse(false)
+    border:Hide()
+    button.hoverBorder=border
+    button:HookScript("OnEnter",function() border:Show() end)
+    button:HookScript("OnLeave",function() border:Hide() end)
+    button:HookScript("OnHide",function() border:Hide() end)
+end
+
 function M:Button(key)
     if self.buttons[key] then return self.buttons[key] end
     local preview=key:find("^preview%-")~=nil
     local parent=preview and self.previewFrame or self.frame
+    local usable=key=="potion" or key=="rune" or key=="thistleTea"
     local button
-    if key=="potion" or key=="rune" or key=="thistleTea" then
+    if usable then
         button=CreateFrame("Button",nil,parent,"SecureActionButtonTemplate")
         button:RegisterForClicks("LeftButtonDown","LeftButtonUp")
         button:SetHighlightTexture(K.media.solid,"ADD")
@@ -42,6 +57,7 @@ function M:Button(key)
     local overlay=CreateFrame("Frame",nil,button)
     overlay:SetAllPoints(button);overlay:SetFrameLevel(cd:GetFrameLevel()+1)
     overlay:EnableMouse(false)
+    if usable then addHoverBorder(button,overlay) end
     local count=overlay:CreateFontString(nil,"OVERLAY","GameFontNormal")
     count:SetPoint("BOTTOMRIGHT",button,"BOTTOMRIGHT",-1,1)
     count:SetJustifyH("RIGHT");count:SetTextColor(1,1,1)
@@ -65,6 +81,7 @@ local function bindItem(button,id)
     button:SetAttribute("type1",macro and "macro" or id and "item" or nil)
     button:SetAttribute("item1",not macro and id and "item:"..id or nil)
     button:SetAttribute("macrotext1",macro)
+    if not id then button.hoverBorder:Hide() end
     button:EnableMouse(id~=nil)
 end
 
