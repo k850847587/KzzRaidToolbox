@@ -40,7 +40,7 @@ K.defaults={schema=1,minimap={shown=true,angle=245},window={},editor={texture="S
         DRUID={seed=0,leaf=300},PRIEST={candle=200},PALADIN={s_kings=500,s_divinity=0},
         MAGE={t_rune=10,p_rune=30,a_powder=100},WARLOCK={d_figure=0,i_stone=100},SHAMAN={ankh=0},
         ROGUE={d_poison=100,i_poison=100,w_poison=0,m_poison=0,c_poison=0}}},
-    burstMonitor={enabled=true,locked=true,size=36,spacing=2,growth="RIGHT",
+    burstMonitor={enabled=true,locked=true,clickToUse=true,size=36,spacing=2,growth="RIGHT",
         areas={outdoor=true,party=true,raid=true,pvp=true},point="LEFT",relative="CENTER",x=-227,y=-159},
     trinkets={enabled=true,locked=true,size=40,spacing=6,growth="RIGHT",
         swapBadgeScale=65,procEnabled=true,procRules={},crusaderICD=60,order={},

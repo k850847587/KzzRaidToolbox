@@ -111,9 +111,9 @@ R.runes={12662,20520} -- Demonic Rune first, then Dark Rune.
 function R:RuneDisplay()
     for _,id in ipairs(self.runes) do
         local count=self:BagCount(id)
-        if count>0 then return self:ItemIcon(id),count end
+        if count>0 then return self:ItemIcon(id),count,id end
     end
-    return self:ItemIcon(self.runes[2]),0
+    return self:ItemIcon(self.runes[2]),0,self.runes[2]
 end
 
 function R:BombDisplay(items)

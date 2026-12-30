@@ -1027,7 +1027,9 @@ function U:BuildBurstMonitor(parent)
     end
     local db=K.db.burstMonitor
     local function layout() M:RefreshLayout() end
-    self:Paragraph(parent,L["消耗品图标右下角显示背包数量，缺货显示 0。爆发药按当前天赋选择。盗贼和德鲁伊另列蓟叶茶。工程达到 200 后，地精工兵炸药单独计数，另一格显示背包中数量最多的炸弹，缺货时显示致密炸药。"])
+    self:Paragraph(parent,L["消耗品图标右下角显示背包数量，缺货显示 0。爆发药按当前天赋选择。盗贼和猫德另列蓟叶茶。工程达到 200 后，地精工兵炸药单独计数，另一格显示背包中数量最多的炸弹，缺货时显示致密炸药。"])
+    self:Check(parent,L["点击使用药水、符文和茶"],function() return db.clickToUse end,
+        function(value) db.clickToUse=value;M:Apply() end)
     self:Paragraph(parent,L["治疗天赋显示特效法力药水。治疗、猫德和猎人另有一格符文，优先显示恶魔符文，用完切换为黑暗符文。两种都没有时显示黑暗符文和 0。"])
     local preview=button(parent,L["预览爆发监控（8秒）"],218,function() M:Preview() end)
     preview:SetPoint("TOPLEFT",12,-parent.cursor);parent.cursor=parent.cursor+46

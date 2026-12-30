@@ -15,12 +15,26 @@ end
 
 function M:Button(key)
     if self.buttons[key] then return self.buttons[key] end
-    local button=CreateFrame("Frame",nil,self.frame);button:EnableMouse(false);button:Hide();button.key=key
+    local preview=key:find("^preview%-")~=nil
+    local parent=preview and self.previewFrame or self.frame
+    local button
+    if key=="potion" or key=="rune" or key=="thistleTea" then
+        button=CreateFrame("Button",nil,parent,"SecureActionButtonTemplate")
+        button:RegisterForClicks("LeftButtonDown","LeftButtonUp")
+        button:SetHighlightTexture(K.media.solid,"ADD")
+        button:GetHighlightTexture():SetVertexColor(1,1,1,.24)
+        button:SetPushedTexture(K.media.solid)
+        button:GetPushedTexture():SetVertexColor(0,0,0,.32)
+    else
+        button=CreateFrame("Frame",nil,parent)
+    end
+    button:EnableMouse(false);button:Hide();button.key=key
     button.texture=button:CreateTexture(nil,"ARTWORK")
     button.texture:SetAllPoints(button);button.texture:SetTexCoord(.075,.925,.075,.925)
     local cd=CreateFrame("Cooldown",nil,button,"CooldownFrameTemplate")
     cd:SetAllPoints(button);cd:SetHideCountdownNumbers(false);cd:SetDrawEdge(false);cd:SetDrawBling(false)
-    if not key:find("^preview%-") then
+    cd:EnableMouse(false)
+    if not preview then
         cd:SetScript("OnCooldownDone",function() if M.active and not M.painting and button:IsShown() then M:Queue() end end)
     end
     button.cooldown=cd
@@ -36,6 +50,24 @@ function M:Button(key)
     return button
 end
 
+-- Secure actions are configured before combat. Cooldown and stock can still
+-- change during lockdown, but bindings and their protected anchors cannot.
+local function bindItem(button,id)
+    if not K.db.burstMonitor.clickToUse or K.Movers.editing then id=nil end
+    local macro
+    if id and button.key=="rune" and id==R.runes[1] and R:HasItem(R.runes[2]) then
+        -- Both runes share a cooldown. Keep the second stack usable if the first
+        -- runs out during a fight, in the same priority order as RuneDisplay.
+        macro="/use item:"..R.runes[1].."\n/use item:"..R.runes[2]
+    end
+    if button.itemID==id and button.itemMacro==macro then return end
+    button.itemID,button.itemMacro=id,macro
+    button:SetAttribute("type1",macro and "macro" or id and "item" or nil)
+    button:SetAttribute("item1",not macro and id and "item:"..id or nil)
+    button:SetAttribute("macrotext1",macro)
+    button:EnableMouse(id~=nil)
+end
+
 function M:IconLayout(rows)
     local db=K.db.burstMonitor
     local size=math.floor(K.Clamp(db.size,16,100)+.5)
@@ -45,8 +77,9 @@ end
 function M:Layout(visible,previewing)
     local db=K.db.burstMonitor
     local width,height,positions,size=self:IconLayout(visible)
-    self.frame:SetSize(width,height)
-    self.drag:Position()
+    local frame=previewing and self.previewFrame or self.frame
+    frame:SetSize(width,height)
+    self.drag:Position(frame)
 
     local shown={}
     for _,button in ipairs(visible) do
@@ -56,12 +89,14 @@ function M:Layout(visible,previewing)
             button.countSize=size
         end
         button:SetSize(size,size);button:ClearAllPoints()
-        button:SetPoint("BOTTOMLEFT",self.frame,"BOTTOMLEFT",position.x,position.y)
+        button:SetPoint("BOTTOMLEFT",frame,"BOTTOMLEFT",position.x,position.y)
         button:Show();shown[button]=true
     end
-    for _,button in pairs(self.buttons) do if not shown[button] then button:Hide() end end
-    self.frame:SetShown(#visible>0)
-    self.drag:Update(#visible>0 and not previewing and not db.locked and not InCombatLockdown())
+    for _,button in pairs(self.buttons) do
+        if button:GetParent()==frame and not shown[button] then button:Hide() end
+    end
+    frame:SetShown(#visible>0)
+    self.drag:Update(#visible>0 and not self.previewing and not db.locked)
 end
 
 local function paintSpell(button,cd)
@@ -89,24 +124,26 @@ local function paintSpell(button,cd)
 end
 
 function M:Sync()
-    local racial=R:KnownRacial()
-    if self.racial~=racial then
-        self.spellRead=nil
-        local button=self.buttons.racial
-        if button then
-            button.cooldown:SetCooldown(0,0)
-            if not InCombatLockdown() then K.TrinketAuras:Stop(button) end
+    local combat=InCombatLockdown()
+    if not combat then
+        local racial=R:KnownRacial()
+        if self.racial~=racial then
+            self.spellRead=nil
+            local button=self.buttons.racial
+            if button then
+                button.cooldown:SetCooldown(0,0)
+                K.TrinketAuras:Stop(button)
+            end
         end
-    end
-    self.racial=racial
-    if not InCombatLockdown() then
+        self.racial=racial
         local profile=K.CharacterStats:GetProfile()
         self.potion,self.showRune=K.PreparationRules:MonitorConsumables(profile)
         self.thistleTea=R:ThistleTea(profile)
+        self.items=R:PotionItems(true,self.potion)
+        self.engineering=K:EngineeringRank()>=200
     end
-    self.items=R:PotionItems(true,self.potion)
     if self.showRune then
-        self.runeIcon,self.runeCount=R:RuneDisplay()
+        self.runeIcon,self.runeCount,self.runeID=R:RuneDisplay()
     else
         self.itemEnds.rune=nil
     end
@@ -115,7 +152,11 @@ function M:Sync()
     if #self.items==0 then self.itemEnds.potion=nil end
     self.teaCount=self.thistleTea and R:BagCount(self.thistleTea.id)
     if not self.thistleTea then self.itemEnds.thistleTea=nil end
-    self.engineering=K:EngineeringRank()>=200
+    if not combat then
+        if #self.items>0 then bindItem(self:Button("potion"),self.potion and self.potion.id) end
+        if self.showRune then bindItem(self:Button("rune"),self.runeID) end
+        if self.thistleTea then bindItem(self:Button("thistleTea"),self.thistleTea.id) end
+    end
     if not self.engineering then
         self.bombItems,self.lastBombItems={},{}
         self.itemEnds.sapper,self.itemEnds.bomb=nil,nil
@@ -204,7 +245,7 @@ function M:Refresh()
 
     K:CancelAfter("burst-monitor-due")
     if due and due>now then K:After("burst-monitor-due",due-now+.05,function() M:Refresh() end) end
-    if not self.previewing then self:Layout(visible,false) end
+    if not InCombatLockdown() then self:Layout(visible,false) end
     self.painting=false
 end
 
@@ -248,16 +289,26 @@ function M:StopPreview()
     K:CancelAfter("burst-monitor-preview")
     if not self.active then self:Listen(K.db.burstMonitor.enabled and "idle" or "off") end
     self.previewing=nil
+    self.previewFrame:Hide()
     for _,button in ipairs(preview) do button.cooldown:SetCooldown(0,0);button:Hide() end
 end
 
 function M:RefreshLayout()
-    if self.previewing then self:Layout(self.previewing,true) else self:Apply() end
+    if InCombatLockdown() then return end
+    self:Apply()
+    if self.previewing then self:Layout(self.previewing,true) end
 end
 
 function M:Preview()
     if InCombatLockdown() then return end
     self:Create()
+    -- Leave the live buttons armed beneath an inert preview. Entering combat
+    -- only needs to hide the sample layer, never to show a protected button.
+    if not self.previewFrame then
+        self.previewFrame=CreateFrame("Frame",nil,UIParent)
+        self.previewFrame:SetFrameStrata("HIGH")
+        self.previewFrame:EnableMouse(true)
+    end
     local visible={}
     for _,sample in ipairs(self:Samples()) do
         local button=self:Button("preview-"..sample.key)
@@ -270,7 +321,7 @@ function M:Preview()
     self:Layout(visible,true)
     K:After("burst-monitor-preview",8,function()
         M:StopPreview()
-        if M.active then M:Refresh() else M.frame:Hide() end
+        if M.active then M:Refresh() end
     end)
 end
 
@@ -285,7 +336,7 @@ function M:Listen(mode)
                 M:Apply()
             elseif event=="PLAYER_REGEN_DISABLED" then
                 M:StopPreview();if M.drag then M.drag:Update(false) end
-                if M.active then M:Refresh() elseif M.frame then M.frame:Hide() end
+                if M.active then M:Refresh() end
             elseif event=="SPELL_UPDATE_COOLDOWN" then
                 if M.racial then M.spellRead=R:ReadSpellCooldown(M.racial.spellID,true) end
                 M:Queue()
@@ -312,6 +363,11 @@ end
 
 function M:Apply()
     local db=K.db.burstMonitor
+    if InCombatLockdown() then
+        -- Reloading or crossing a zone boundary may happen in combat.
+        if not self.active and db.enabled then self:Listen("idle") end
+        return
+    end
     self.active=db.enabled==true and db.areas[K:MonitorArea()]==true
     self:Listen(self.active and "active" or (db.enabled and "idle" or "off"))
     if self.active then self:Create();self:Sync();self:Refresh();return end
@@ -323,7 +379,7 @@ function M:Apply()
     for _,key in ipairs({"refresh","due"}) do K:CancelAfter("burst-monitor-"..key) end
     self:StopPreview()
     for _,button in pairs(self.buttons) do
-        if not InCombatLockdown() then K.TrinketAuras:Stop(button) end
+        K.TrinketAuras:Stop(button)
         if not db.enabled then button.cooldown:SetCooldown(0,0) end
         button:Hide()
     end
@@ -332,7 +388,16 @@ end
 
 function M:ResetPosition()
     for _,key in ipairs({"point","relative","x","y"}) do K.db.burstMonitor[key]=K.defaults.burstMonitor[key] end
-    if self.drag then self.drag:Position() end
+    if self.drag and not InCombatLockdown() then self.drag:Position() end
 end
+
+-- Both editors fade the real frame without hiding it. Disarm invisible buttons
+-- until the editor closes and reapplies the modules.
+K:Subscribe("UI_EDITOR",M,function()
+    if not K.Movers.editing or InCombatLockdown() then return end
+    for _,button in pairs(M.buttons) do
+        if button.itemID then bindItem(button,nil) end
+    end
+end)
 
 K:RegisterModule("BurstMonitor",nil,function() M:Apply() end)
