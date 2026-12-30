@@ -55,9 +55,9 @@ function R:ItemIcon(itemID,fallback)
     return fallback or 134400
 end
 
-function R:ThistleTea()
-    local _,class=call(UnitClass,"player")
-    if not K.Plain(class) or (class~="ROGUE" and class~="DRUID") then return end
+function R:ThistleTea(profile)
+    if not profile then return end
+    if profile.class~="ROGUE" and (profile.class~="DRUID" or K.TalentIdentity:ForProfile(profile)~="DRUID:cat") then return end
     local tea=K.PreparationRules.thistleTea
     local level=number(call(UnitLevel,"player"))
     if not level or level>=tea.level then return tea end

@@ -100,7 +100,9 @@ function M:Sync()
     end
     self.racial=racial
     if not InCombatLockdown() then
-        self.potion,self.showRune=K.PreparationRules:MonitorConsumables(K.CharacterStats:GetProfile())
+        local profile=K.CharacterStats:GetProfile()
+        self.potion,self.showRune=K.PreparationRules:MonitorConsumables(profile)
+        self.thistleTea=R:ThistleTea(profile)
     end
     self.items=R:PotionItems(true,self.potion)
     if self.showRune then
@@ -111,7 +113,6 @@ function M:Sync()
     self.potionIcon=self.potion and R:ItemIcon(self.potion.id,R.potion.icon) or R.potion.icon
     self.potionCount=self.potion and R:BagCount(self.potion.id) or 0
     if #self.items==0 then self.itemEnds.potion=nil end
-    self.thistleTea=R:ThistleTea()
     self.teaCount=self.thistleTea and R:BagCount(self.thistleTea.id)
     if not self.thistleTea then self.itemEnds.thistleTea=nil end
     self.engineering=K:EngineeringRank()>=200
@@ -221,14 +222,15 @@ function M:Queue(sync)
 end
 
 function M:Samples()
-    local potion,showRune=K.PreparationRules:MonitorConsumables(K.CharacterStats:GetProfile())
+    local profile=K.CharacterStats:GetProfile()
+    local potion,showRune=K.PreparationRules:MonitorConsumables(profile)
     local samples={{key="racial",icon=(self.racial or R.racials[1]).icon},
         {key="potion",icon=potion and R:ItemIcon(potion.id,R.potion.icon) or R.potion.icon,count=potion and R:BagCount(potion.id) or 0,text="42",desaturated=true}}
     if showRune then
         local icon,count=R:RuneDisplay()
         samples[#samples+1]={key="rune",icon=icon,count=count,text="42",desaturated=true}
     end
-    local tea=R:ThistleTea()
+    local tea=R:ThistleTea(profile)
     if tea then
         samples[#samples+1]={key="thistleTea",icon=R:ItemIcon(tea.id),count=R:BagCount(tea.id),text="42",desaturated=true}
     end
