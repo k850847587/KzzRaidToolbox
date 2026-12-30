@@ -11,7 +11,6 @@ T.definitions={
     {key="windfury",name=L["风怒图腾"],shortName=L.TOTEM_SHORT_WINDFURY,icon="Spell_Nature_Windfury",ids={8515,10609,10612}},
     {key="mana",name=L["法力之泉图腾"],shortName=L.TOTEM_SHORT_MANA,icon="Spell_Nature_ManaRegenTotem",ids={5677,10491,10493,10494}},
     {key="shout",name=L["战斗怒吼"],shortName=L.TOTEM_SHORT_SHOUT,icon="Ability_Warrior_BattleShout",ids={6673,5242,6192,11549,11550,11551,25289}},
-    {key="trueshot",name=L["强击光环"],shortName=L.TOTEM_SHORT_TRUESHOT,icon="Ability_TrueShot",ids={19506,20905,20906}},
 }
 local coordinates={TOPLEFT={0,1},TOP={.5,1},TOPRIGHT={1,1},LEFT={0,.5},CENTER={.5,.5},RIGHT={1,.5},
     BOTTOMLEFT={0,0},BOTTOM={.5,0},BOTTOMRIGHT={1,0}}
@@ -42,18 +41,17 @@ local function physicalTotems()
     local mode=K.CharacterStats:GetProfile().autoMode
     return mode=="melee" or mode=="ranged"
 end
-function T:Selection(single,shamans,warrior,hunter)
+function T:Selection(single,shamans,warrior)
     local list={}
     local _,class=call(UnitClass,"player")
     if K.Plain(class) then
         if class=="WARRIOR" then warrior=false end
-        if class=="HUNTER" then hunter=false end
     end
     local mana=self:UsesMana()
     local physical=physicalTotems()
     for _,def in ipairs(self.definitions) do
         local key=def.key
-        if physical and (key=="shout" and warrior~=false or key=="trueshot" and hunter~=false)
+        if physical and key=="shout" and warrior~=false
             or shamans~=0 and ((key=="mana" and mana) or (physical and key=="agility" and not single)
                 or (physical and (key=="earth" or key=="windfury"))) then
             list[#list+1]=def
@@ -78,7 +76,7 @@ end
 function T:ScanScope()
     self.eligible=false
     self.shamanCount=0
-    self.warrior,self.hunter=false,false
+    self.warrior=false
     local inside,kind=call(IsInInstance)
     if not yes(inside) or not K.Plain(kind) or (kind~="party" and kind~="raid") or not yes(call(IsInGroup)) then return end
     local count=math.floor(K.Clamp(call(GetNumGroupMembers),0,40))
@@ -96,10 +94,9 @@ function T:ScanScope()
             if K.Plain(token) then class=token end
         end
         if class=="SHAMAN" then self.shamanCount=math.min(2,self.shamanCount+1)
-        elseif class=="WARRIOR" then self.warrior=true
-        elseif class=="HUNTER" then self.hunter=true end
+        elseif class=="WARRIOR" then self.warrior=true end
     end
-    self.eligible=self.shamanCount>0 or self.physical and (self.warrior or self.hunter)
+    self.eligible=self.shamanCount>0 or self.physical and self.warrior
 end
 local function createRow(parent)
     local frame=CreateFrame("Frame",nil,parent)
@@ -328,9 +325,9 @@ function T:Layout()
     self:Hide()
     self.pool=self.pool or {}
     for n=0,2 do
-        for bits=0,3 do
-            local key=n*4+bits
-            local set=self:Selection(n==1,n,bits%2==1,bits>=2)
+        for flag=0,1 do
+            local key=n*2+flag
+            local set=self:Selection(n==1,n,flag==1)
             local ids={}
             for _,def in ipairs(set) do ids[#ids+1]=def.key end
             local signature=table.concat(ids,",")
@@ -343,7 +340,7 @@ function T:Layout()
             self.rows[key]=prepared[signature]
         end
     end
-    self.row=self.rows[11]
+    self.row=self.rows[5]
 end
 function Row:Hide()
     self:TrackAuras(false)
@@ -372,7 +369,7 @@ end
 function T:Display()
     if not self.active then self:Hide();return end
     local preview=not self.inCombat and (not K.db.totems.locked or self.previewUntil~=nil)
-    local key=self.shamanCount*4+(self.warrior and 1 or 0)+(self.hunter and 2 or 0)
+    local key=self.shamanCount*2+(self.warrior and 1 or 0)
     local row=preview and self.row or self.rows[key]
     if self.currentRow and self.currentRow~=row then self.currentRow:Hide() end
     self.currentRow=row

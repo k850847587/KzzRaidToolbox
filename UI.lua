@@ -928,7 +928,7 @@ function U:BuildTotems(parent)
     self:Check(parent,L["仅缺失时显示"],function() return db.missingOnly end,
         function(v) db.missingOnly=v;apply();self:Refresh() end,
         L["只显示缺少的增益，获得增益后剩余图标自动收拢。"])
-    self:Paragraph(parent,L["副本战斗中，只有物理天赋监控战斗怒吼和强击光环，分别需要队伍或团队中有战士和猎人。战士自己隐藏战斗怒吼，猎人自己隐藏强击光环。按全团或小队名单统计萨满，离线或死亡仍计入。法系和治疗只看法力之泉，物理天赋加大地之力和风怒，2 名萨满起再加风之优雅。战士和盗贼跳过法力之泉。"])
+    self:Paragraph(parent,L["副本战斗中，队伍或团队里有战士时，物理天赋才监控战斗怒吼。战士自己不显示战斗怒吼。按全团或小队名单统计萨满，离线或死亡仍计入。法系和治疗只看法力之泉，物理天赋加大地之力和风怒，2 名萨满起再加风之优雅。战士和盗贼跳过法力之泉。"])
     local preview=button(parent,L["预览图标（10秒）"],220,function() K.Totems:Preview() end)
     preview:SetPoint("TOPLEFT",12,-parent.cursor);parent.cursor=parent.cursor+46
     self:Range(parent,L["图标大小"],function() return K.db.totems.size end,
@@ -1851,7 +1851,7 @@ local pages={
         {key="display",name=L["显示设置"],build="BuildThreat"},
         {key="bigColors",name=L["大字颜色"],build="BuildThreatBigColors"},
         {key="smallColors",name=L["小字颜色"],build="BuildThreatSmallColors"}}},
-    {key="totems",module="Totems",switchLabel=L["启用图腾增益"],name=L["图腾增益"],description=L["图腾、战斗怒吼与强击光环"],build="BuildTotems",
+    {key="totems",module="Totems",switchLabel=L["启用图腾增益"],name=L["图腾增益"],description=L["图腾与战斗怒吼"],build="BuildTotems",
         searchTerms={"仅缺失时显示","僅缺失時顯示","只显示没吃到的","missing totem","show missing only"}},
     {key="convenience",group=L["辅助功能"],name=L["便捷性设置"],description=L["快速焦点、材料补货与战斗计时"],tabs={
         {key="frameFocus",name=L["快速焦点"],build="BuildFrameFocus"},
