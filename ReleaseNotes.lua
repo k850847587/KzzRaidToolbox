@@ -4,28 +4,22 @@ K.ReleaseNotes=M
 
 -- Keep the two delivery logs identical to these in-game entries.
 M.notes={
-    zhCN=[=[KZZ 打本工具箱 1.12.95
-2026-12-30
+    zhCN=[=[KZZ 打本工具箱 1.12.96
+2026-12-31
 
-• 打开拍卖行自动展开采购清单。点击物品搜索并填入缺少的数量，核价后手动购买。
-• 魂能之力、魂能之击分别按 1:1 采购寒水魂晶、霜槌魂精。两项自动交任务可独立开关，按住 Shift 暂停。
-• 治疗清单和消耗品提醒新增邪恶冰沙、强效牧师药剂。各职业预设移除智力药剂。
-• 使用药剂后，共享冷却的图标显示冷却动画和白色剩余秒数。
-• 队里只有一名骑士时，治疗优先监控和密语请求智慧祝福。
-• 图腾增益中的战斗怒吼和强击光环仅对物理天赋显示。两个编辑器均预览全部 6 个图标。
-• 目标减伤效果可逐项开关和排序。修复奶德、鸟德缺少精灵之火提醒的问题。
-• 启用 EUI 后可直接进入 EUI 编辑。两种编辑模式都隐藏已关闭或已避让的项目，编辑框贴合图标，使用半透明红底。EUI 中的工具箱标题带前缀，可换行。]=],
-    enUS=[=[KZZ Raid Toolbox 1.12.95
-December 30, 2026
+• 爆发监控新增「点击使用药水、符文和茶」开关。开启后左键使用，鼠标移入显示白色边框。
+• 蓟叶茶仅对盗贼和猫德显示。德鲁伊按天赋判断，切换形态不影响提醒。
+• 首领计时支持 BigWigs 技能条。启用露露轻量时间轴时仅暂停 KZZ 竖向时间轴，关闭后恢复。
+• 图腾增益移除强击光环，两个编辑器改为预览 4 个图腾和战斗怒吼。
+• 拍卖行按每组 3 个计算寒水魂晶和霜槌魂精的兑换需求，再扣除背包和待领取的魂晶。已有 1 个时，补齐一组只买 2 个。]=],
+    enUS=[=[KZZ Raid Toolbox 1.12.96
+December 31, 2026
 
-• The shopping list opens with the Auction House. Click an item to search and fill in the shortage, then review the price and confirm the purchase.
-• Shop for Winterfall E'ko for Juju Power and Frostmaul E'ko for Juju Might at 1:1. Toggle each automatic turn-in separately. Hold Shift to pause.
-• Added Wicked Smoothie and Greater Cleric's Elixir to healer checklists and reminders. Removed intellect elixirs from class presets.
-• Items on a shared cooldown now show a cooldown swipe and white seconds remaining.
-• With one paladin, healers track and request Blessing of Wisdom by whisper.
-• Only physical builds see Battle Shout and Trueshot Aura reminders. Both layout editors preview all six group buff icons.
-• Toggle and reorder individual mitigation debuffs. Restored the Faerie Fire reminder for Balance and Restoration druids.
-• Open EUI Unlock Mode directly with EllesmereUI enabled. Both editors hide disabled and suppressed modules and fit translucent red overlays to icon bounds. Toolbox labels in EUI have a prefix and wrap as needed.]=],
+• Enable click-to-use in Burst Monitor to left-click potions, runes and tea. A white border highlights clickable icons on hover.
+• Only rogues and Feral cat druids see Thistle Tea. Druid detection follows talents regardless of form.
+• Boss timers now support BigWigs bars. Rurutia Timeline pauses only the KZZ vertical timeline. Disabling Rurutia restores your timeline settings.
+• Removed Trueshot Aura from Totem Buffs. Both layout editors now preview four totems and Battle Shout.
+• Auction House shopping now calculates Winterfall and Frostmaul E'ko in sets of three, then subtracts crystals in your bags and pending delivery. If you have one, it fills in two to complete a set.]=],
 }
 
 local function newer(current,previous)
