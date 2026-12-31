@@ -244,10 +244,8 @@ function Shop:Create(parent)
     local w=K.UI.widgets
     local panel=CreateFrame("Frame",nil,parent,"BackdropTemplate")
     self.frame=panel
-    panel:EnableMouse(true);panel:SetClampedToScreen(true)
-    panel:SetMovable(true);panel:RegisterForDrag("LeftButton")
-    panel:SetScript("OnDragStart",function(f) if K:CanConfigure() then f:StartMoving() end end)
-    panel:SetScript("OnDragStop",function(f) f:StopMovingOrSizing() end)
+    panel:EnableMouse(true)
+    panel:SetPoint("TOPLEFT",parent,"TOPRIGHT",8,0)
     w.panel(panel)
     local stripe=panel:CreateTexture(nil,"ARTWORK")
     stripe:SetColorTexture(unpack(accent));stripe:SetSize(3,21);stripe:SetPoint("TOPLEFT",0,-14)
@@ -316,21 +314,15 @@ function Shop:Refresh(items)
     if not self.frame then self:Create(parent) end
     local f=self.frame
     local scale=K.Clamp(K.db.preparation.auctionRowHeight or 39,26,60)/39
-    if not f:IsShown() or self.position or self.scale~=scale then
+    if not f:IsShown() or self.scale~=scale then
         self.scale=scale
         self.build.popup:Hide()
         f:SetScale(scale)
         -- The dropdown popup is parented to UIParent rather than to the panel.
         self.build.popup:SetScale(f:GetEffectiveScale()/UIParent:GetEffectiveScale())
-        self.position=nil
-        local left=parent:GetLeft() or 0
-        local right=UIParent:GetWidth()*UIParent:GetEffectiveScale()/parent:GetEffectiveScale()-(parent:GetRight() or 0)
-        local onLeft=left>(WIDTH+10)*scale or left>right
-        f:ClearAllPoints()
         local height=math.max(280,math.min(parent:GetHeight(),610))
         local available=UIParent:GetHeight()*UIParent:GetEffectiveScale()/f:GetEffectiveScale()
         f:SetSize(WIDTH,math.min(height,available-12))
-        f:SetPoint(onLeft and "TOPRIGHT" or "TOPLEFT",parent,onLeft and "TOPLEFT" or "TOPRIGHT",onLeft and -8 or 8,0)
     end
     f:Show()
     items=items or self:Items()
@@ -461,7 +453,7 @@ end
 
 function Shop:Open()
     if not auction() or not stock:Eligible() then return end
-    self.open,self.position=true,true
+    self.open=true
     self.toggle.selected=true;K.UI.widgets.paint(self.toggle)
     prep.profileDirty=true;prep:ClearUnresolved()
     self:ReadBuilds()
