@@ -470,6 +470,25 @@ local function draftRequest(channel,name,message)
     if not edit then
         return false,L[name and "游戏当前无法打开密语输入框。" or "游戏当前无法打开聊天输入框。"]
     end
+    -- Let the client parse the whisper and initialize the same state as a typed /w.
+    -- The slash parser splits names at spaces, so keep the direct path for those.
+    if name and util and util.SendTellWithMessage and not name:find("%s") then
+        local ok,ready=pcall(function()
+            if util.SendTellWithMessage(name,message)==false then return false end
+            local active=util.GetActiveWindow and util.GetActiveWindow() or edit
+            if active.HasFocus and not active:HasFocus() then return false end
+            if active.GetChatType and active.GetTellTarget then
+                local kind,target=active:GetChatType(),active:GetTellTarget()
+                if K.Plain(kind) and K.Plain(target) and (kind~="WHISPER" or target~=name) then
+                    if not active.GetText or active:GetText()==message then active:SetText("") end
+                    return false
+                end
+            end
+            return true
+        end)
+        if not ok or not ready then return false,L["游戏当前无法填写密语。"] end
+        return true,L["已填入密语，按回车发送。"]
+    end
     local activate=util and util.ActivateChat or ChatEdit_ActivateChat
     local ok=pcall(function()
         if activate then activate(edit) else edit:Show();edit:SetFocus() end
