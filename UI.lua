@@ -331,20 +331,35 @@ function U:ShowBuffRequest(command,anchor)
     if not box then
         local frame=CreateFrame("Frame",nil,UIParent,"BackdropTemplate")
         frame:SetFrameStrata("FULLSCREEN_DIALOG");frame:SetFrameLevel(100)
-        frame:SetToplevel(true);frame:SetClampedToScreen(true);frame:SetSize(490,98)
+        frame:SetToplevel(true);frame:SetClampedToScreen(true);frame:SetSize(420,98)
         frame:EnableMouse(true);panel(frame)
         local title=font(frame,14,theme.accent)
         title:SetPoint("TOPLEFT",14,-12)
-        title:SetText(L["请求尚未发送。按 Ctrl+C 复制，Esc 关闭。"])
+        title:SetText(L["尚未发送。Ctrl+C 复制后自动关闭。"])
         local close=button(frame,L["关闭"],64,function() frame:Hide() end)
         close:SetPoint("TOPRIGHT",-8,-5)
         box=CreateFrame("EditBox",nil,frame,"BackdropTemplate")
-        box:SetSize(462,28);box:SetPoint("TOPLEFT",14,-37)
+        box:SetHeight(28);box:SetPoint("TOPLEFT",14,-37);box:SetPoint("TOPRIGHT",-14,-37)
         panel(box,.03,.032,.04,1);box:SetFontObject(GameFontHighlight)
         box:SetTextInsets(6,6,0,0);box:SetAutoFocus(false)
         box:SetScript("OnEscapePressed",function() frame:Hide() end)
         box:SetScript("OnEditFocusLost",function() frame:Hide() end)
-        frame:SetScript("OnHide",function() box:ClearFocus() end)
+        -- Keep the edit box focused until the client has processed the copy.
+        local copying
+        box:SetScript("OnKeyDown",function(edit,key)
+            if key~="C" then return end
+            copying=IsControlKeyDown()
+            if copying and edit.GetTextHighlight then
+                local first,last=edit:GetTextHighlight()
+                copying=first and last and first~=last
+            end
+        end)
+        box:SetScript("OnKeyUp",function(_,key)
+            if key~="C" then return end
+            if copying or (copying==nil and IsControlKeyDown()) then frame:Hide() end
+            copying=nil
+        end)
+        frame:SetScript("OnHide",function() copying=nil;box:ClearFocus() end)
         local hint=font(frame,13)
         hint:SetPoint("BOTTOMLEFT",14,10)
         hint:SetText(L["按回车打开聊天，Ctrl+V 粘贴，确认后按回车发送。"])
@@ -352,7 +367,8 @@ function U:ShowBuffRequest(command,anchor)
     end
     local frame=box:GetParent()
     frame:ClearAllPoints()
-    frame:SetPoint("BOTTOM",anchor,"TOP",0,8)
+    local size=math.floor(K.Clamp(K.db.teamBuffs.size,16,100)+.5)
+    frame:SetPoint("BOTTOM",anchor,"TOP",0,size+8)
     frame:Show()
     box:SetText(command)
     box:SetFocus()
