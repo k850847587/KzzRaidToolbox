@@ -454,16 +454,18 @@ function B:Cycle(state)
     return (state.giver or "?")..":"..(state.name or "?")..":"..tostring(math.floor((state.expires or 0)+.5))
 end
 local function chatRestricted()
-    if K.Chat and K.Chat.Locked and K.Chat:Locked() then return true end
-    local forced=call(C_CVar and C_CVar.GetCVarBool or GetCVarBool,"addonChatRestrictionsForced")
-    if not K.Plain(forced) or forced==true then return true end
+    -- Check the live restriction on each click. A previous failed automatic
+    -- request must not disable a later player-initiated whisper.
     local check=C_ChatInfo and C_ChatInfo.InChatMessagingLockdown
-    if type(check)~="function" then return false end
-    local ok,locked=pcall(check)
-    return not ok or not K.Plain(locked) or locked==true
+    if type(check)=="function" then
+        local ok,locked=pcall(check)
+        return not ok or not K.Plain(locked) or locked==true
+    end
+    local forced=call(C_CVar and C_CVar.GetCVarBool or GetCVarBool,"addonChatRestrictionsForced")
+    return not K.Plain(forced) or forced==true
 end
-function B:GetWhisperSender()
-    if self.sendDisabled or chatRestricted() then return end
+function B:GetWhisperSender(automatic)
+    if (automatic and self.autoSendPaused) or chatRestricted() then return end
     local send=C_ChatInfo and C_ChatInfo.SendChatMessage or SendChatMessage
     if type(send)=="function" then return send end
 end
@@ -483,7 +485,7 @@ function B:LastRequest(member)
     if member then return self.lastSent[member.guid] end
     return self.lastGroupSent
 end
-function B:Send(member,defs,automatic)
+function B:Send(member,defs,automatic,copyOnly)
     if not self.active or self.previewUntil or self.layoutPreview then return false,L["当前为预览，不会发送密语。"] end
     if automatic and suspended() then return false end
     local ready,reason,kind=self:CanRun()
@@ -525,22 +527,24 @@ function B:Send(member,defs,automatic)
     local names={}
     for _,def in ipairs(defs) do names[#names+1]=def.names[1][K.auraNameIndex] end
     local message=L["麻烦补一下"]..table.concat(names,L["、"])..L["，谢谢！"]
-    local send=self:GetWhisperSender()
+    if copyOnly then return copyRequest(channel,name,message) end
+    local send=self:GetWhisperSender(automatic)
     if not send then
         if automatic then return false end
-        return copyRequest(channel,name,message)
+        return false,L["未发送：客户端当前限制插件发言。解除后左键重试，或右键复制请求。"]
     end
     self.sending,self.blockedDuringSend=true,false
     local ok,result=pcall(send,message,channel,nil,name)
     self.sending=false
     if not ok or not K.Plain(result) or result==false or self.blockedDuringSend then
-        self.sendDisabled=true
+        self.autoSendPaused=true
         if automatic then
-            K:Print(L["客户端暂停了团队 Buff 自动请求。左键可复制请求命令。"])
+            K:Print(L["自动请求已暂停。左键重试，右键复制请求。"])
             return false
         end
-        return copyRequest(channel,name,message)
+        return false,L["请求发送失败。请稍后左键重试，或右键复制请求。"]
     end
+    self.autoSendPaused=nil
     if member then self.lastSent[member.guid]=now else self.lastGroupSent=now end
     -- Clicking also satisfies the automatic request for this aura cycle.
     for _,def in ipairs(defs) do
@@ -552,7 +556,7 @@ function B:Send(member,defs,automatic)
     end
     return true
 end
-function B:Click(key)
+function B:Click(key,button)
     if not self:CanRun() then return end
     if self.previewUntil or self.layoutPreview then return end
     self.rosterDirty=true;self:Refresh(true)
@@ -562,7 +566,7 @@ function B:Click(key)
     if not selected then return end
     local member,reason,_,requestGroup=self:Recipient(def)
     if not member and not requestGroup then K:Print(reason);return end
-    local _,hint=self:Send(member,{def},false)
+    local _,hint=self:Send(member,{def},false,button=="RightButton")
     if hint then K:Print(hint) end
 end
 function B:TrackInstanceDeath()
@@ -598,7 +602,7 @@ function B:AutoRequests()
     local now=GetTime()
     local revive=self:PendingRevive(now)
     if revive and now<revive.readyAt then return end
-    local sender=self:GetWhisperSender()
+    local sender=self:GetWhisperSender(true)
     local expire=db.autoWhisper and sender
     if not expire and not revive then return end
 
@@ -631,7 +635,7 @@ function B:AutoRequests()
 
     local nextCheck=revive and revive.deadline
     for _,group in ipairs(order) do
-        local canSend=sender and not self.sendDisabled
+        local canSend=sender and not self.autoSendPaused
         local last=group.missing and self:LastRequest(group.member)
         if canSend and last and now-last<10 then
             waiting=true
@@ -642,7 +646,7 @@ function B:AutoRequests()
                 waiting=true
                 if not sender and not revive.restrictionHint then
                     revive.restrictionHint=true
-                    K:Print(L["复活补 Buff 的自动请求暂受限制，左键缺失图标可填写请求。"])
+                    K:Print(L["复活补 Buff 的自动请求暂受限制，右键可复制请求。"])
                 end
             end
         end
@@ -667,13 +671,13 @@ function B:Create()
     for _,def in ipairs(definitions) do
         local button=CreateFrame("Button",nil,self.frame)
         button.buffDefinition=def
-        button:RegisterForClicks("LeftButtonUp")
+        button:RegisterForClicks("LeftButtonUp","RightButtonUp")
         button.icon=button:CreateTexture(nil,"ARTWORK");button.icon:SetAllPoints(button)
         -- Match FA/WA icon zoom: texture span = 1 - 0.5 * zoom.
         local inset=.25*iconZoom
         button.icon:SetTexCoord(inset,1-inset,inset,1-inset)
         button.time=button:CreateFontString(nil,"OVERLAY","GameFontNormal");button.time:SetPoint("BOTTOM",0,2)
-        button:SetScript("OnClick",function() B:Click(def.key) end)
+        button:SetScript("OnClick",function(_,mouseButton) B:Click(def.key,mouseButton) end)
         button:SetScript("OnEnter",function(owner) B:Tooltip(owner,def) end)
         button:SetScript("OnLeave",function() B.tooltipOwner=nil;if GameTooltip then GameTooltip:Hide() end end)
         button:Hide();self.buttons[def.key]=button
@@ -919,13 +923,13 @@ function B:Tooltip(button,def)
         local member,reason,source,requestGroup=self:Recipient(def)
         if member then
             if source then GameTooltip:AddDoubleLine(L["提供者"],member.name..L["（"]..source..L["）"],1,.82,0,1,1,1) end
-            local draft=not self:GetWhisperSender()
-            local hint=draft and (L["左键复制密语请求给 "]..member.name) or (source and L["左键请求祝福"] or L["左键密语 "]..member.name)
+            local restricted=not self:GetWhisperSender()
+            local hint=restricted and (L["发言受限，右键复制密语给 "]..member.name) or (source and L["左键请求祝福"] or L["左键密语 "]..member.name)
             GameTooltip:AddLine(member.guid==self.playerGUID and L["可自行补充"] or hint,.6,.85,1,true)
         else
             GameTooltip:AddLine(reason,.7,.7,.7,true)
             if requestGroup and groupRequestChannel(kind) then
-                local hint=self:GetWhisperSender() and L["左键在队伍频道请求祝福"] or L["左键复制队伍请求"]
+                local hint=self:GetWhisperSender() and L["左键在队伍频道请求祝福"] or L["发言受限，右键复制队伍请求"]
                 GameTooltip:AddLine(hint,.6,.85,1,true)
             end
         end
@@ -941,7 +945,7 @@ function B:Schedule()
     local whisperScope=whisperInInstance(kind)
     local revive=whisperScope and self.reviveRequest
     local nextTime=revive and not (K.Movers and K.Movers.editing) and revive.nextCheck
-    local canRequest=whisperScope and K.db.teamBuffs.autoWhisper and self:GetWhisperSender()
+    local canRequest=whisperScope and K.db.teamBuffs.autoWhisper and self:GetWhisperSender(true)
     for _,def in ipairs(self.list or {}) do
         local state=self.states[def.key]
         if state and state.known and state.present and state.expires and state.expires>now then
@@ -1090,9 +1094,9 @@ function B:Event(event,unit,...)
         if P and P:ReadMessage(unit,...) then self:Queue() end
         return
     end
-    if event=="PLAYER_REGEN_ENABLED" then self.sendDisabled=nil end
+    if event=="PLAYER_REGEN_ENABLED" then self.autoSendPaused=nil end
     if event=="PLAYER_ENTERING_WORLD" or event=="ADDON_RESTRICTION_STATE_CHANGED" then
-        self.nativeUnavailable=nil;self.sendDisabled=nil
+        self.nativeUnavailable=nil;self.autoSendPaused=nil
         if P then
             if event=="PLAYER_ENTERING_WORLD" then P:Reset()
             elseif P.active then P:QueueRequest() end

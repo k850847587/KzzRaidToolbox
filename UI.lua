@@ -381,7 +381,7 @@ function U:BuildTeamBuffs(parent)
     self:Check(parent,L["副本复活脱战后自动密语"],function() return K.db.teamBuffs.reviveWhisper end,
         function(v) K.db.teamBuffs.reviveWhisper=v;apply() end,
         L["在五人本和团队副本复活脱战后，重新检查缺少的团队 Buff，并向提供者发送请求。"])
-    self:Paragraph(parent,L["左键请求 Buff。客户端限制插件发言时，按 Ctrl+C 复制已选中的命令，按 Esc 关闭，再打开聊天粘贴发送。自动请求仅在五人本和团队副本脱战且客户端允许发言时发送。"])
+    self:Paragraph(parent,L["左键直接向提供者密语请求 Buff，右键复制请求。客户端限制插件发言时，等限制解除后左键重试。自动请求仅在五人本和团队副本脱战且客户端允许发言时发送。"])
     self:Paragraph(parent,L["只有一名骑士时，战场内所有职业都请求王者。战场外治疗请求智慧（回蓝），其他天赋请求王者。多骑士时优先按 PallyPower 分配请求。没有分配时，记住给你施放这项祝福的骑士。祝福消失后仍向他请求，直到他离队或给你换了其他祝福。多骑士时，无法识别提供者的祝福通过队伍或团队频道请求。"])
     self:Paragraph(parent,L["两名骑士时，治疗和法系监控王者、智慧，物理天赋监控王者、力量。三名及以上时，有蓝条的物理天赋再加智慧。战士和盗贼只监控王者、力量。光环状态受限时暂停相关自动密语，悬停图标可查看状态。"])
 end
