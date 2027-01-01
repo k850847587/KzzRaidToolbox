@@ -326,12 +326,12 @@ function U:Color(parent,title,get,set)
     return swatch
 end
 local directions={{key="RIGHT",name=L["向右"]},{key="LEFT",name=L["向左"]},{key="UP",name=L["向上"]},{key="DOWN",name=L["向下"]}}
-function U:ShowBuffRequest(command)
+function U:ShowBuffRequest(command,anchor)
     local box=self.buffRequestBox
     if not box then
         local frame=CreateFrame("Frame",nil,UIParent,"BackdropTemplate")
-        frame:SetFrameStrata("DIALOG");frame:SetSize(490,98)
-        frame:SetPoint("CENTER",UIParent,"CENTER",0,120)
+        frame:SetFrameStrata("FULLSCREEN_DIALOG");frame:SetFrameLevel(100)
+        frame:SetToplevel(true);frame:SetClampedToScreen(true);frame:SetSize(490,98)
         frame:EnableMouse(true);panel(frame)
         local title=font(frame,14,theme.accent)
         title:SetPoint("TOPLEFT",14,-12)
@@ -350,7 +350,10 @@ function U:ShowBuffRequest(command)
         hint:SetText(L["按回车打开聊天，Ctrl+V 粘贴，确认后按回车发送。"])
         self.buffRequestBox=box
     end
-    box:GetParent():Show()
+    local frame=box:GetParent()
+    frame:ClearAllPoints()
+    frame:SetPoint("BOTTOM",anchor,"TOP",0,8)
+    frame:Show()
     box:SetText(command)
     box:SetFocus()
     box:HighlightText()

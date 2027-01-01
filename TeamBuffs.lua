@@ -478,7 +478,7 @@ local function copyRequest(channel,name,message)
         prefix="/w "..name:gsub("%s+","")
     end
     if not prefix then return false,L["游戏当前无法填写队伍请求。"] end
-    K.UI:ShowBuffRequest(prefix.." "..message)
+    K.UI:ShowBuffRequest(prefix.." "..message,B.frame)
     return false
 end
 function B:LastRequest(member)
