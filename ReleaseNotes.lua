@@ -4,22 +4,20 @@ K.ReleaseNotes=M
 
 -- Keep the two delivery logs identical to these in-game entries.
 M.notes={
-    zhCN=[=[KZZ 打本工具箱 1.12.96
-2026-12-31
+    zhCN=[=[KZZ 打本工具箱 1.12.97
+2027-01-01
 
-• 爆发监控新增「点击使用药水、符文和茶」开关。开启后左键使用，鼠标移入显示白色边框。
-• 蓟叶茶仅对盗贼和猫德显示。德鲁伊按天赋判断，切换形态不影响提醒。
-• 首领计时支持 BigWigs 技能条。启用露露轻量时间轴时仅暂停 KZZ 竖向时间轴，关闭后恢复。
-• 图腾增益移除强击光环，两个编辑器改为预览 4 个图腾和战斗怒吼。
-• 拍卖行按每组 3 个计算寒水魂晶和霜槌魂精的兑换需求，再扣除背包和待领取的魂晶。已有 1 个时，补齐一组只买 2 个。]=],
-    enUS=[=[KZZ Raid Toolbox 1.12.96
-December 31, 2026
+• 团队增益监控：左键请求补增益，发送前重新核对接收人和聊天权限。发言受限时可右键打开密语或队伍请求，按 Ctrl+C 复制后弹窗自动关闭，再粘贴到聊天框发送。
+• 复制窗口与增益栏左侧对齐，显示在上方约两个图标处，减少对消耗品图标的遮挡。
+• 战场中只有一名骑士时，所有职业和天赋都优先请求王者祝福。战场外沿用原规则。
+• 副本药剂采购清单固定在拍卖行右侧，跟随拍卖行窗口移动。]=],
+    enUS=[=[KZZ Raid Toolbox 1.12.97
+January 1, 2027
 
-• Enable click-to-use in Burst Monitor to left-click potions, runes and tea. A white border highlights clickable icons on hover.
-• Only rogues and Feral cat druids see Thistle Tea. Druid detection follows talents regardless of form.
-• Boss timers now support BigWigs bars. Rurutia Timeline pauses only the KZZ vertical timeline. Disabling Rurutia restores your timeline settings.
-• Removed Trueshot Aura from Totem Buffs. Both layout editors now preview four totems and Battle Shout.
-• Auction House shopping now calculates Winterfall and Frostmaul E'ko in sets of three, then subtracts crystals in your bags and pending delivery. If you have one, it fills in two to complete a set.]=],
+• Left-click a team buff to request it. The addon checks the recipient and chat permissions before sending. If chat is restricted, right-click for a whisper or group command. Ctrl+C copies it and closes the popup. Paste it into chat to send.
+• The copy popup now sits about two icons above the left edge of the buff row to keep consumables visible.
+• With one paladin in a battleground, every class and spec requests Blessing of Kings. Other instances keep their usual priorities.
+• The consumables shopping list stays on the right side of the Auction House and moves with it.]=],
 }
 
 local function newer(current,previous)
