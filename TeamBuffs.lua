@@ -196,7 +196,9 @@ function B:BuildRoster()
 end
 local healerClasses={DRUID=true,PRIEST=true,PALADIN=true,SHAMAN=true}
 local function singleBlessing(mode)
-    return mode=="heal" and "wisdom" or "kings"
+    if mode~="heal" then return "kings" end
+    local _,kind=call(IsInInstance)
+    return text(kind)=="pvp" and "kings" or "wisdom"
 end
 function B:WatchProfile()
     local paladins=self.classes.PALADIN or 0
@@ -409,7 +411,7 @@ function B:Recipient(def)
     if def.class=="PALADIN" then
         if not self.rosterComplete then return nil,L["队伍名单尚未完整，暂时无法确认祝福提供者。"] end
         if self.onlyPaladin then
-            if def.key~=singleBlessing(self.mode) then return nil,L["单骑士时治疗只请求智慧，其他天赋只请求王者。"] end
+            if def.key~=singleBlessing(self.mode) then return nil,L["单骑士时，战场内所有职业只请求王者。战场外治疗请求智慧，其他天赋请求王者。"] end
             local member=self.onlyPaladin
             if member.online and member.name then return member,nil,L["单骑士"] end
             return nil,L["队内骑士暂时无法联系。"]
