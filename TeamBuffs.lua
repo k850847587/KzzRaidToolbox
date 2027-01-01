@@ -455,6 +455,8 @@ function B:Cycle(state)
 end
 local function chatRestricted()
     if K.Chat and K.Chat.Locked and K.Chat:Locked() then return true end
+    local forced=call(C_CVar and C_CVar.GetCVarBool or GetCVarBool,"addonChatRestrictionsForced")
+    if not K.Plain(forced) or forced==true then return true end
     local check=C_ChatInfo and C_ChatInfo.InChatMessagingLockdown
     if type(check)~="function" then return false end
     local ok,locked=pcall(check)
@@ -465,46 +467,17 @@ function B:GetWhisperSender()
     local send=C_ChatInfo and C_ChatInfo.SendChatMessage or SendChatMessage
     if type(send)=="function" then return send end
 end
-local function draftRequest(channel,name,message)
-    local util=ChatFrameUtil
-    local choose=util and util.ChooseBoxForSend or ChatEdit_ChooseBoxForSend
-    local edit=call(choose) or ChatFrame1EditBox
-    if not edit then
-        return false,L[name and "游戏当前无法打开密语输入框。" or "游戏当前无法打开聊天输入框。"]
+-- During chat lockdown, even pressing Enter can fail on addon-prefilled
+-- chat text. Let the player copy a complete command into their own chat box.
+local groupCommands={PARTY="/p",RAID="/raid",INSTANCE_CHAT="/i"}
+local function copyRequest(channel,name,message)
+    local prefix=groupCommands[channel]
+    if channel=="WHISPER" and name then
+        prefix="/w "..name:gsub("%s+","")
     end
-    -- Let the client parse the whisper and initialize the same state as a typed /w.
-    -- The slash parser splits names at spaces, so keep the direct path for those.
-    if name and util and util.SendTellWithMessage and not name:find("%s") then
-        local ok,ready=pcall(function()
-            if util.SendTellWithMessage(name,message)==false then return false end
-            local active=util.GetActiveWindow and util.GetActiveWindow() or edit
-            if active.HasFocus and not active:HasFocus() then return false end
-            if active.GetChatType and active.GetTellTarget then
-                local kind,target=active:GetChatType(),active:GetTellTarget()
-                if K.Plain(kind) and K.Plain(target) and (kind~="WHISPER" or target~=name) then
-                    if not active.GetText or active:GetText()==message then active:SetText("") end
-                    return false
-                end
-            end
-            return true
-        end)
-        if not ok or not ready then return false,L["游戏当前无法填写密语。"] end
-        return true,L["已填入密语，按回车发送。"]
-    end
-    local activate=util and util.ActivateChat or ChatEdit_ActivateChat
-    local ok=pcall(function()
-        if activate then activate(edit) else edit:Show();edit:SetFocus() end
-        if edit.SetChatType then edit:SetChatType(channel) else edit:SetAttribute("chatType",channel) end
-        if name then
-            -- Set the recipient directly so character surnames with spaces stay intact.
-            if edit.SetTellTarget then edit:SetTellTarget(name) else edit:SetAttribute("tellTarget",name) end
-        end
-        edit:SetText(message)
-        if edit.UpdateHeader then edit:UpdateHeader() else call(ChatEdit_UpdateHeader,edit) end
-        if edit.SetCursorPosition then edit:SetCursorPosition(#message) end
-    end)
-    if not ok then return false,L[name and "游戏当前无法填写密语。" or "游戏当前无法填写队伍请求。"] end
-    return true,L[name and "已填入密语，按回车发送。" or "已填入队伍请求，按回车发送。"]
+    if not prefix then return false,L["游戏当前无法填写队伍请求。"] end
+    K.UI:ShowBuffRequest(prefix.." "..message)
+    return false
 end
 function B:LastRequest(member)
     if member then return self.lastSent[member.guid] end
@@ -555,7 +528,7 @@ function B:Send(member,defs,automatic)
     local send=self:GetWhisperSender()
     if not send then
         if automatic then return false end
-        return draftRequest(channel,name,message)
+        return copyRequest(channel,name,message)
     end
     self.sending,self.blockedDuringSend=true,false
     local ok,result=pcall(send,message,channel,nil,name)
@@ -563,10 +536,10 @@ function B:Send(member,defs,automatic)
     if not ok or not K.Plain(result) or result==false or self.blockedDuringSend then
         self.sendDisabled=true
         if automatic then
-            K:Print(L["客户端暂停了团队 Buff 自动请求。左键可填写手动请求。"])
+            K:Print(L["客户端暂停了团队 Buff 自动请求。左键可复制请求命令。"])
             return false
         end
-        return draftRequest(channel,name,message)
+        return copyRequest(channel,name,message)
     end
     if member then self.lastSent[member.guid]=now else self.lastGroupSent=now end
     -- Clicking also satisfies the automatic request for this aura cycle.
@@ -947,12 +920,12 @@ function B:Tooltip(button,def)
         if member then
             if source then GameTooltip:AddDoubleLine(L["提供者"],member.name..L["（"]..source..L["）"],1,.82,0,1,1,1) end
             local draft=not self:GetWhisperSender()
-            local hint=draft and (L["左键填写密语给 "]..member.name) or (source and L["左键请求祝福"] or L["左键密语 "]..member.name)
+            local hint=draft and (L["左键复制密语请求给 "]..member.name) or (source and L["左键请求祝福"] or L["左键密语 "]..member.name)
             GameTooltip:AddLine(member.guid==self.playerGUID and L["可自行补充"] or hint,.6,.85,1,true)
         else
             GameTooltip:AddLine(reason,.7,.7,.7,true)
             if requestGroup and groupRequestChannel(kind) then
-                local hint=self:GetWhisperSender() and L["左键在队伍频道请求祝福"] or L["左键填写队伍频道请求"]
+                local hint=self:GetWhisperSender() and L["左键在队伍频道请求祝福"] or L["左键复制队伍请求"]
                 GameTooltip:AddLine(hint,.6,.85,1,true)
             end
         end
@@ -1117,6 +1090,7 @@ function B:Event(event,unit,...)
         if P and P:ReadMessage(unit,...) then self:Queue() end
         return
     end
+    if event=="PLAYER_REGEN_ENABLED" then self.sendDisabled=nil end
     if event=="PLAYER_ENTERING_WORLD" or event=="ADDON_RESTRICTION_STATE_CHANGED" then
         self.nativeUnavailable=nil;self.sendDisabled=nil
         if P then

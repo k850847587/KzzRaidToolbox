@@ -326,11 +326,41 @@ function U:Color(parent,title,get,set)
     return swatch
 end
 local directions={{key="RIGHT",name=L["向右"]},{key="LEFT",name=L["向左"]},{key="UP",name=L["向上"]},{key="DOWN",name=L["向下"]}}
+function U:ShowBuffRequest(command)
+    local box=self.buffRequestBox
+    if not box then
+        local frame=CreateFrame("Frame",nil,UIParent,"BackdropTemplate")
+        frame:SetFrameStrata("DIALOG");frame:SetSize(490,98)
+        frame:SetPoint("CENTER",UIParent,"CENTER",0,120)
+        frame:EnableMouse(true);panel(frame)
+        local title=font(frame,14,theme.accent)
+        title:SetPoint("TOPLEFT",14,-12)
+        title:SetText(L["请求尚未发送。按 Ctrl+C 复制，Esc 关闭。"])
+        local close=button(frame,L["关闭"],64,function() frame:Hide() end)
+        close:SetPoint("TOPRIGHT",-8,-5)
+        box=CreateFrame("EditBox",nil,frame,"BackdropTemplate")
+        box:SetSize(462,28);box:SetPoint("TOPLEFT",14,-37)
+        panel(box,.03,.032,.04,1);box:SetFontObject(GameFontHighlight)
+        box:SetTextInsets(6,6,0,0);box:SetAutoFocus(false)
+        box:SetScript("OnEscapePressed",function() frame:Hide() end)
+        box:SetScript("OnEditFocusLost",function() frame:Hide() end)
+        frame:SetScript("OnHide",function() box:ClearFocus() end)
+        local hint=font(frame,13)
+        hint:SetPoint("BOTTOMLEFT",14,10)
+        hint:SetText(L["按回车打开聊天，Ctrl+V 粘贴，确认后按回车发送。"])
+        self.buffRequestBox=box
+    end
+    box:GetParent():Show()
+    box:SetText(command)
+    box:SetFocus()
+    box:HighlightText()
+end
+
 function U:BuildTeamBuffs(parent)
     local function apply() K.TeamBuffs:Apply() end
     self:Check(parent,L["战斗中显示"],function() return K.db.teamBuffs.showInCombat end,
         function(v) K.db.teamBuffs.showInCombat=v;apply() end)
-    self:Paragraph(parent,L["在地下城、团队副本或战场组队时监控自身 Buff。战斗中可手动点击请求，自动请求只在脱战后发送。客户端限制发言时，请在输入框按回车发送。"])
+    self:Paragraph(parent,L["在地下城、团队副本或战场组队时监控自身 Buff。战斗中可手动点击请求，自动请求只在脱战后发送。"])
     self:Paragraph(parent,L["战士／盗贼不监控智力和精神，猎人不监控精神。图标沿所选方向从固定起始边增长。"])
     local preview=button(parent,L["预览图标（15秒）"],220,function() K.TeamBuffs:Preview() end)
     preview:SetPoint("TOPLEFT",12,-parent.cursor);parent.cursor=parent.cursor+46
@@ -351,7 +381,7 @@ function U:BuildTeamBuffs(parent)
     self:Check(parent,L["副本复活脱战后自动密语"],function() return K.db.teamBuffs.reviveWhisper end,
         function(v) K.db.teamBuffs.reviveWhisper=v;apply() end,
         L["在五人本和团队副本复活脱战后，重新检查缺少的团队 Buff，并向提供者发送请求。"])
-    self:Paragraph(parent,L["左键请求 Buff。客户端限制插件发言时，会填好请求，请按回车发送。五人本和团队副本内，脱战且客户端允许插件发言时发送自动请求。悬停祝福图标可查看提供者和请求方式。"])
+    self:Paragraph(parent,L["左键请求 Buff。客户端限制插件发言时，按 Ctrl+C 复制已选中的命令，按 Esc 关闭，再打开聊天粘贴发送。自动请求仅在五人本和团队副本脱战且客户端允许发言时发送。"])
     self:Paragraph(parent,L["只有一名骑士时，战场内所有职业都请求王者。战场外治疗请求智慧（回蓝），其他天赋请求王者。多骑士时优先按 PallyPower 分配请求。没有分配时，记住给你施放这项祝福的骑士。祝福消失后仍向他请求，直到他离队或给你换了其他祝福。多骑士时，无法识别提供者的祝福通过队伍或团队频道请求。"])
     self:Paragraph(parent,L["两名骑士时，治疗和法系监控王者、智慧，物理天赋监控王者、力量。三名及以上时，有蓝条的物理天赋再加智慧。战士和盗贼只监控王者、力量。光环状态受限时暂停相关自动密语，悬停图标可查看状态。"])
 end
